@@ -1,291 +1,568 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  evaluateScreenerCsv,
+  recommendedColumns,
+  sampleCsv,
+  type Decision,
+  type ScreeningResult,
+  type ScreeningRunPayload,
+} from "../lib/screener";
 
-type Stock = {
-  ticker: string;
-  name: string;
-  market: "NASDAQ" | "NYSE" | "NSE";
-  sector: string;
-  price: number;
-  currency: "$" | "₹";
-  change: number;
-  marketCap: string;
-  pe: number;
-  dividend: number;
-  score: number;
-  note: string;
-  spark: number[];
-  color: string;
-};
+type View = "import" | "review" | "watchlist" | "rules";
+type ResultFilter = "review" | "rejected" | "all";
 
-const stocks: Stock[] = [
-  { ticker: "NVDA", name: "NVIDIA", market: "NASDAQ", sector: "Technology", price: 182.14, currency: "$", change: 2.84, marketCap: "4.44T", pe: 52.1, dividend: 0.02, score: 94, note: "AI infrastructure leader with exceptional revenue momentum.", spark: [26, 32, 29, 42, 48, 44, 58, 65, 61, 73, 82, 88], color: "#9bf00b" },
-  { ticker: "MSFT", name: "Microsoft", market: "NASDAQ", sector: "Technology", price: 547.82, currency: "$", change: 1.16, marketCap: "4.07T", pe: 38.7, dividend: 0.62, score: 91, note: "Durable cloud growth and expanding AI monetization.", spark: [38, 35, 41, 45, 52, 49, 56, 62, 58, 66, 71, 75], color: "#62d8ff" },
-  { ticker: "AMZN", name: "Amazon", market: "NASDAQ", sector: "Consumer", price: 232.41, currency: "$", change: -0.48, marketCap: "2.49T", pe: 35.2, dividend: 0, score: 88, note: "Cloud acceleration offsets a measured retail outlook.", spark: [46, 50, 55, 52, 62, 68, 64, 72, 70, 66, 61, 58], color: "#ffb26b" },
-  { ticker: "GOOGL", name: "Alphabet", market: "NASDAQ", sector: "Communication", price: 211.68, currency: "$", change: 1.72, marketCap: "2.55T", pe: 27.4, dividend: 0.39, score: 90, note: "Strong cash generation at a reasonable mega-cap multiple.", spark: [34, 39, 37, 46, 44, 53, 61, 58, 69, 72, 77, 84], color: "#ff6b7a" },
-  { ticker: "JPM", name: "JPMorgan Chase", market: "NYSE", sector: "Financials", price: 301.36, currency: "$", change: 0.64, marketCap: "828B", pe: 15.8, dividend: 1.86, score: 86, note: "Best-in-class bank with resilient earnings quality.", spark: [44, 40, 45, 50, 48, 56, 53, 62, 68, 65, 72, 76], color: "#b79cff" },
-  { ticker: "LLY", name: "Eli Lilly", market: "NYSE", sector: "Healthcare", price: 779.23, currency: "$", change: -1.24, marketCap: "738B", pe: 43.9, dividend: 0.75, score: 82, note: "Category-leading pipeline, balanced by a premium valuation.", spark: [74, 70, 65, 68, 61, 58, 63, 56, 52, 55, 49, 46], color: "#ffcd4a" },
-  { ticker: "V", name: "Visa", market: "NYSE", sector: "Financials", price: 349.52, currency: "$", change: 0.92, marketCap: "680B", pe: 31.2, dividend: 0.68, score: 89, note: "High-margin compounder supported by global payments growth.", spark: [30, 34, 42, 39, 47, 52, 57, 55, 63, 68, 72, 79], color: "#7ee2b8" },
-  { ticker: "RELIANCE", name: "Reliance Industries", market: "NSE", sector: "Energy", price: 1496.2, currency: "₹", change: 1.38, marketCap: "20.3L Cr", pe: 25.6, dividend: 0.37, score: 87, note: "Diversified cash flows with optionality across retail and digital.", spark: [41, 46, 43, 50, 55, 52, 60, 67, 64, 72, 78, 82], color: "#6dc7ff" },
-  { ticker: "HDFCBANK", name: "HDFC Bank", market: "NSE", sector: "Financials", price: 2047.7, currency: "₹", change: -0.34, marketCap: "15.7L Cr", pe: 21.3, dividend: 1.05, score: 85, note: "Deposit franchise remains the key long-term advantage.", spark: [67, 63, 66, 61, 58, 62, 59, 55, 57, 52, 54, 50], color: "#8b9dff" },
-  { ticker: "TCS", name: "Tata Consultancy Services", market: "NSE", sector: "Technology", price: 3184.6, currency: "₹", change: 2.12, marketCap: "11.5L Cr", pe: 24.7, dividend: 1.88, score: 89, note: "Cash-rich IT leader showing early demand stabilization.", spark: [35, 38, 44, 41, 49, 55, 58, 63, 60, 69, 76, 84], color: "#ff8a65" },
-  { ticker: "BHARTIARTL", name: "Bharti Airtel", market: "NSE", sector: "Communication", price: 1946.4, currency: "₹", change: 0.78, marketCap: "11.1L Cr", pe: 34.5, dividend: 0.81, score: 88, note: "Pricing power and improving returns support the re-rating.", spark: [42, 47, 45, 53, 58, 63, 61, 68, 72, 70, 78, 81], color: "#ff7396" },
-  { ticker: "SUNPHARMA", name: "Sun Pharmaceutical", market: "NSE", sector: "Healthcare", price: 1668.1, currency: "₹", change: -0.82, marketCap: "4.0L Cr", pe: 36.1, dividend: 0.93, score: 80, note: "Specialty portfolio is growing, though near-term momentum cooled.", spark: [76, 72, 68, 70, 64, 59, 62, 57, 54, 58, 51, 47], color: "#ffd166" },
-];
-
-const filters = ["All", "Technology", "Financials", "Healthcare", "Consumer", "Energy"];
-
-function formatPrice(stock: Stock) {
-  return `${stock.currency}${stock.price.toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
+function formatMetric(value: number | null, suffix = "%") {
+  return value == null ? "—" : `${value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}${suffix}`;
 }
 
-function Sparkline({ stock }: { stock: Stock }) {
-  const min = Math.min(...stock.spark);
-  const max = Math.max(...stock.spark);
-  return (
-    <div className="spark" aria-label={`${stock.ticker} 12-session price trend`}>
-      {stock.spark.slice(1).map((point, index) => {
-        const previous = stock.spark[index];
-        const rise = point >= previous;
-        const height = 8 + ((Math.abs(point - previous) + point - min) / (max - min + 1)) * 19;
-        return (
-          <span
-            key={`${stock.ticker}-${index}`}
-            style={{
-              height: `${height}px`,
-              background: rise ? stock.color : "#e47b80",
-              opacity: 0.58 + index * 0.035,
-            }}
-          />
-        );
-      })}
-    </div>
-  );
+function escapeCsv(value: string | number | null) {
+  const text = value == null ? "" : String(value);
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+function resultLabel(result: ScreeningResult) {
+  if (result.decision === "approved") return "Approved";
+  if (result.decision === "rejected") return "Declined";
+  if (result.gateStatus === "review") return "Peer review";
+  return "Hard-gate failed";
 }
 
 export default function Home() {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [view, setView] = useState<View>("import");
+  const [run, setRun] = useState<ScreeningRunPayload | null>(null);
+  const [selected, setSelected] = useState<ScreeningResult | null>(null);
+  const [resultFilter, setResultFilter] = useState<ResultFilter>("review");
   const [query, setQuery] = useState("");
-  const [sector, setSector] = useState("All");
-  const [market, setMarket] = useState("All markets");
-  const [view, setView] = useState<"discover" | "watchlist">("discover");
-  const [watchlist, setWatchlist] = useState<string[]>([]);
-  const [selected, setSelected] = useState<Stock | null>(null);
-  const [hydrated, setHydrated] = useState(false);
+  const [industry, setIndustry] = useState("All industries");
+  const [isDragging, setIsDragging] = useState(false);
+  const [showColumns, setShowColumns] = useState(false);
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
-    const saved = window.localStorage.getItem("signalist-watchlist");
-    setWatchlist(saved ? JSON.parse(saved) : ["NVDA", "TCS", "JPM"]);
-    setHydrated(true);
+    fetch("/api/runs")
+      .then((response) => {
+        if (!response.ok) throw new Error("No saved screening run");
+        return response.json();
+      })
+      .then((data: { run: ScreeningRunPayload | null }) => {
+        if (data.run) {
+          setRun(data.run);
+          setView("review");
+        }
+      })
+      .catch(() => {
+        // A first visit has no database rows yet. The import desk remains usable.
+      });
   }, []);
 
   useEffect(() => {
-    if (hydrated) {
-      window.localStorage.setItem("signalist-watchlist", JSON.stringify(watchlist));
+    if (!selected || !run) return;
+    const fresh = run.results.find((result) => result.id === selected.id);
+    if (fresh) setSelected(fresh);
+  }, [run, selected]);
+
+  const counts = useMemo(() => {
+    const results = run?.results ?? [];
+    return {
+      total: results.length,
+      review: results.filter((result) => result.gateStatus === "review" && result.decision === "pending").length,
+      hardRejected: results.filter((result) => result.gateStatus === "rejected").length,
+      approved: results.filter((result) => result.decision === "approved").length,
+      financial: results.filter((result) => result.isFinancial).length,
+    };
+  }, [run]);
+
+  const industries = useMemo(
+    () => [
+      "All industries",
+      ...Array.from(new Set((run?.results ?? []).map((result) => result.industry))).sort(),
+    ],
+    [run],
+  );
+
+  const visibleResults = useMemo(() => {
+    const base = run?.results ?? [];
+    return base
+      .filter((result) => {
+        if (view === "watchlist") return result.decision === "approved";
+        if (resultFilter === "review") return result.gateStatus === "review" && result.decision !== "rejected";
+        if (resultFilter === "rejected") return result.gateStatus === "rejected" || result.decision === "rejected";
+        return true;
+      })
+      .filter((result) => industry === "All industries" || result.industry === industry)
+      .filter((result) =>
+        `${result.name} ${result.nseCode} ${result.bseCode} ${result.industry}`
+          .toLowerCase()
+          .includes(query.toLowerCase()),
+      )
+      .sort((left, right) => left.industry.localeCompare(right.industry) || left.name.localeCompare(right.name));
+  }, [run, view, resultFilter, industry, query]);
+
+  async function processFile(file: File) {
+    if (!file.name.toLowerCase().endsWith(".csv")) {
+      setNotice("Please choose the CSV downloaded from Screener.");
+      return;
     }
-  }, [watchlist, hydrated]);
 
-  const visibleStocks = useMemo(() => {
-    return stocks.filter((stock) => {
-      const matchesSearch = `${stock.ticker} ${stock.name}`.toLowerCase().includes(query.toLowerCase());
-      const matchesSector = sector === "All" || stock.sector === sector;
-      const matchesMarket = market === "All markets" || stock.market === market;
-      const matchesView = view === "discover" || watchlist.includes(stock.ticker);
-      return matchesSearch && matchesSector && matchesMarket && matchesView;
-    });
-  }, [query, sector, market, view, watchlist]);
+    setNotice("");
+    const text = await file.text();
+    const evaluated = evaluateScreenerCsv(text, file.name);
+    if (!evaluated.results.length) {
+      setNotice("The file has headers but no company rows.");
+      return;
+    }
 
-  const trackedStocks = stocks.filter((stock) => watchlist.includes(stock.ticker));
-  const avgChange = trackedStocks.length
-    ? trackedStocks.reduce((sum, stock) => sum + stock.change, 0) / trackedStocks.length
-    : 0;
-  const leader = [...trackedStocks].sort((a, b) => b.change - a.change)[0];
+    setRun(evaluated);
+    setView("review");
+    setResultFilter("review");
+    setSaveState("saving");
 
-  function toggleWatchlist(ticker: string) {
-    setWatchlist((current) =>
-      current.includes(ticker)
-        ? current.filter((item) => item !== ticker)
-        : [...current, ticker]
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("payload", JSON.stringify(evaluated));
+      const response = await fetch("/api/runs", { method: "POST", body: form });
+      if (!response.ok) throw new Error("Could not save this run");
+      const data = (await response.json()) as { runId: string };
+      setRun((current) => (current ? { ...current, id: data.runId } : current));
+      setSaveState("saved");
+    } catch {
+      setSaveState("error");
+      setNotice("The analysis is ready, but this run could not be saved online. You can still review and export it now.");
+    }
+  }
+
+  function loadSample() {
+    const file = new File([sampleCsv], "signalist-sample.csv", { type: "text/csv" });
+    void processFile(file);
+  }
+
+  async function updateDecision(stockId: string, decision: Decision, notes: string) {
+    setRun((current) =>
+      current
+        ? {
+            ...current,
+            results: current.results.map((result) =>
+              result.id === stockId ? { ...result, decision, notes } : result,
+            ),
+          }
+        : current,
     );
+
+    if (!run?.id) return;
+    try {
+      await fetch("/api/results", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ runId: run.id, stockId, decision, notes }),
+      });
+    } catch {
+      setNotice("The decision is visible now but could not be saved online.");
+    }
+  }
+
+  function exportAudit() {
+    if (!run) return;
+    const headers = [
+      "Name",
+      "NSE Code",
+      "BSE Code",
+      "ISIN",
+      "Industry",
+      "Company Type",
+      "Gate Status",
+      "Decision",
+      "Failure Reasons",
+      "Review Warnings",
+      "Notes",
+    ];
+    const lines = [
+      headers.map(escapeCsv).join(","),
+      ...run.results.map((result) =>
+        [
+          result.name,
+          result.nseCode,
+          result.bseCode,
+          result.isin,
+          result.industry,
+          result.isFinancial ? "Financial" : "Non-financial",
+          result.gateStatus,
+          result.decision,
+          result.failures.join(" | "),
+          result.warnings.join(" | "),
+          result.notes,
+        ]
+          .map(escapeCsv)
+          .join(","),
+      ),
+    ];
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `signalist-audit-${new Date().toISOString().slice(0, 10)}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
   }
 
   return (
     <main>
-      <header className="site-header">
-        <button className="brand" onClick={() => setView("discover")} aria-label="Signalist home">
+      <header className="app-header">
+        <button className="brand" onClick={() => setView("import")} aria-label="Signalist import desk">
           <span className="brand-mark"><i /><i /><i /></span>
           <span>SIGNALIST</span>
+          <small>INDIA</small>
         </button>
         <nav aria-label="Primary navigation">
-          <button className={view === "discover" ? "active" : ""} onClick={() => setView("discover")}>Discover</button>
-          <button className={view === "watchlist" ? "active" : ""} onClick={() => setView("watchlist")}>
-            Watchlist <span className="nav-count">{watchlist.length}</span>
+          <button className={view === "import" ? "active" : ""} onClick={() => setView("import")}>Import</button>
+          <button className={view === "review" ? "active" : ""} onClick={() => setView("review")}>
+            Review {counts.review > 0 && <span>{counts.review}</span>}
           </button>
+          <button className={view === "watchlist" ? "active" : ""} onClick={() => setView("watchlist")}>
+            Approved {counts.approved > 0 && <span>{counts.approved}</span>}
+          </button>
+          <button className={view === "rules" ? "active" : ""} onClick={() => setView("rules")}>Rulebook</button>
         </nav>
-        <div className="market-status"><span /> Markets open</div>
+        <div className="header-meta">
+          <i />
+          {run ? `${run.results.length} rows loaded` : "Ready for Screener CSV"}
+        </div>
       </header>
 
-      <section className="hero">
-        <div className="hero-copy">
-          <p className="eyebrow">STOCK DISCOVERY, SIMPLIFIED</p>
-          <h1>Find conviction.<br /><em>Track the signal.</em></h1>
-          <p className="hero-sub">
-            Search global leaders, compare the fundamentals that matter,
-            and keep your highest-conviction ideas in one focused watchlist.
-          </p>
-          <label className="search-box">
-            <span aria-hidden="true">⌕</span>
+      {view === "import" && (
+        <section className="import-page">
+          <div className="import-intro">
+            <p className="eyebrow">TRANSCRIPT-BASED INDIAN EQUITY RESEARCH</p>
+            <h1>From raw CSV<br />to a <em>defensible list.</em></h1>
+            <p>
+              Bring your Screener Premium export. Signalist applies the hard gates,
+              separates financial businesses, and leaves judgment where it belongs:
+              inside a documented peer review.
+            </p>
+            <div className="pipeline" aria-label="Screening pipeline">
+              <div><b>01</b><span>Import</span><small>Screener CSV</small></div>
+              <i />
+              <div><b>02</b><span>Filter</span><small>Transcript gates</small></div>
+              <i />
+              <div><b>03</b><span>Review</span><small>Industry peers</small></div>
+              <i />
+              <div><b>04</b><span>Approve</span><small>Your tracked list</small></div>
+            </div>
+          </div>
+
+          <div
+            className={`upload-desk ${isDragging ? "dragging" : ""}`}
+            onDragOver={(event) => {
+              event.preventDefault();
+              setIsDragging(true);
+            }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={(event) => {
+              event.preventDefault();
+              setIsDragging(false);
+              const file = event.dataTransfer.files[0];
+              if (file) void processFile(file);
+            }}
+          >
+            <span className="upload-icon" aria-hidden="true">CSV</span>
+            <p className="eyebrow">START A SCREENING RUN</p>
+            <h2>Drop your Screener export here</h2>
+            <p>Your original file and evaluated run are stored privately for future review.</p>
             <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search ticker or company…"
-              aria-label="Search ticker or company"
+              ref={inputRef}
+              type="file"
+              accept=".csv,text/csv"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void processFile(file);
+              }}
+              hidden
             />
-            <kbd>⌘ K</kbd>
-          </label>
-        </div>
+            <button className="primary-button" onClick={() => inputRef.current?.click()}>Choose CSV file</button>
+            <div className="upload-links">
+              <button onClick={() => setShowColumns(true)}>See required columns</button>
+              <span>·</span>
+              <button onClick={loadSample}>Try a 5-company sample</button>
+            </div>
+            {notice && <p className="notice">{notice}</p>}
+          </div>
 
-        <aside className="pulse-card" aria-label="Watchlist pulse">
-          <div className="pulse-top">
-            <span>YOUR PULSE</span>
-            <span className="live-dot">LIVE</span>
-          </div>
-          <div className="pulse-number">
-            <strong className={avgChange >= 0 ? "positive" : "negative"}>
-              {avgChange >= 0 ? "+" : ""}{avgChange.toFixed(2)}%
-            </strong>
-            <span>average move today</span>
-          </div>
-          <div className="pulse-line">
-            {[24, 34, 31, 42, 39, 53, 49, 62, 58, 72, 69, 83, 79, 91].map((value, index) => (
-              <i key={index} style={{ height: `${value}%` }} />
-            ))}
-          </div>
-          <div className="pulse-bottom">
-            <span>{watchlist.length} stocks tracked</span>
-            <span>{leader ? `${leader.ticker} leads` : "Build your list"}</span>
-          </div>
-        </aside>
-      </section>
-
-      <section className="explorer">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow">{view === "discover" ? "MARKET SCOUT" : "YOUR SHORTLIST"}</p>
-            <h2>{view === "discover" ? "Stocks worth a closer look" : "Your watchlist"}</h2>
-          </div>
-          <span className="results-count">{visibleStocks.length} companies</span>
-        </div>
-
-        <div className="filters">
-          <div className="filter-scroll" aria-label="Filter by sector">
-            {filters.map((filter) => (
-              <button
-                key={filter}
-                className={sector === filter ? "selected" : ""}
-                onClick={() => setSector(filter)}
-              >
-                {filter}
-              </button>
-            ))}
-          </div>
-          <select value={market} onChange={(event) => setMarket(event.target.value)} aria-label="Filter by market">
-            <option>All markets</option>
-            <option>NASDAQ</option>
-            <option>NYSE</option>
-            <option>NSE</option>
-          </select>
-        </div>
-
-        <div className="stock-table">
-          <div className="table-head">
-            <span>Company</span><span>Last price</span><span>1D move</span><span>Signal</span><span>Trend</span><span />
-          </div>
-          {visibleStocks.map((stock, index) => {
-            const tracked = watchlist.includes(stock.ticker);
-            return (
-              <article
-                className="stock-row"
-                key={stock.ticker}
-                style={{ "--row-delay": `${index * 35}ms` } as React.CSSProperties}
-              >
-                <button className="company" onClick={() => setSelected(stock)} aria-label={`View ${stock.name} details`}>
-                  <span className="ticker-icon" style={{ background: stock.color }}>{stock.ticker.slice(0, 2)}</span>
-                  <span><strong>{stock.ticker}</strong><small>{stock.name} · {stock.market}</small></span>
-                </button>
-                <button className="price" onClick={() => setSelected(stock)}>{formatPrice(stock)}<small>{stock.marketCap} cap</small></button>
-                <span className={stock.change >= 0 ? "change positive" : "change negative"}>
-                  {stock.change >= 0 ? "↗" : "↘"} {Math.abs(stock.change).toFixed(2)}%
-                </span>
-                <span className="score"><b>{stock.score}</b><i><span style={{ width: `${stock.score}%` }} /></i></span>
-                <Sparkline stock={stock} />
-                <button
-                  className={`track-button ${tracked ? "tracked" : ""}`}
-                  onClick={() => toggleWatchlist(stock.ticker)}
-                  aria-label={tracked ? `Remove ${stock.ticker} from watchlist` : `Add ${stock.ticker} to watchlist`}
-                  aria-pressed={tracked}
-                >
-                  {tracked ? "✓" : "+"}
-                </button>
-              </article>
-            );
-          })}
-          {!visibleStocks.length && (
-            <div className="empty-state">
-              <span>⌕</span>
-              <h3>No matching signals</h3>
-              <p>Try another ticker, market, or sector.</p>
-              <button onClick={() => { setQuery(""); setSector("All"); setMarket("All markets"); }}>Reset filters</button>
+          {run && (
+            <div className="last-run">
+              <div>
+                <span>LAST RUN</span>
+                <strong>{run.fileName}</strong>
+                <small>{new Date(run.importedAt).toLocaleString("en-IN")}</small>
+              </div>
+              <div><strong>{counts.total}</strong><small>Imported</small></div>
+              <div><strong>{counts.review}</strong><small>Awaiting review</small></div>
+              <div><strong>{counts.approved}</strong><small>Approved</small></div>
+              <button onClick={() => setView("review")}>Open run →</button>
             </div>
           )}
-        </div>
+        </section>
+      )}
 
-        <p className="disclaimer">
-          Prices are illustrative and may be delayed. Signal scores combine growth,
-          quality, valuation, and price momentum for research—not investment advice.
-        </p>
-      </section>
+      {(view === "review" || view === "watchlist") && (
+        <section className="workspace">
+          <div className="workspace-heading">
+            <div>
+              <p className="eyebrow">{view === "review" ? "SCREENING WORKBENCH" : "APPROVED UNIVERSE"}</p>
+              <h1>{view === "review" ? "Every decision has a reason." : "Your tracked Indian equities."}</h1>
+              <p>
+                {view === "review"
+                  ? "Hard gates are automatic. Survivors still require same-industry comparison and chart review."
+                  : "Only companies you explicitly approved appear here. Re-run the screen after every result season."}
+              </p>
+            </div>
+            <div className="run-meta">
+              <span>{run?.fileName ?? "No CSV imported"}</span>
+              <small>{saveState === "saving" ? "Saving…" : saveState === "error" ? "Not saved online" : run ? `Run ${new Date(run.importedAt).toLocaleDateString("en-IN")}` : ""}</small>
+            </div>
+          </div>
+
+          {!run ? (
+            <div className="no-run">
+              <h2>No screening run yet</h2>
+              <p>Import a Screener CSV before opening the review desk.</p>
+              <button className="primary-button" onClick={() => setView("import")}>Go to import</button>
+            </div>
+          ) : (
+            <>
+              <div className="stat-strip">
+                <div><span>Imported</span><strong>{counts.total}</strong></div>
+                <div><span>Peer review</span><strong>{counts.review}</strong></div>
+                <div><span>Hard-gate failed</span><strong>{counts.hardRejected}</strong></div>
+                <div><span>Financial stream</span><strong>{counts.financial}</strong></div>
+                <div className="accent"><span>Approved</span><strong>{counts.approved}</strong></div>
+              </div>
+
+              {run.missingColumns.length > 0 && (
+                <div className="column-alert">
+                  <div>
+                    <strong>{run.missingColumns.length} recommended columns were not detected</strong>
+                    <p>Missing data is treated as a failed hard gate so the system never silently passes an incomplete company.</p>
+                  </div>
+                  <button onClick={() => setShowColumns(true)}>Review columns</button>
+                </div>
+              )}
+
+              {notice && <div className="inline-notice">{notice}</div>}
+
+              <div className="table-tools">
+                {view === "review" && (
+                  <div className="result-tabs">
+                    <button className={resultFilter === "review" ? "selected" : ""} onClick={() => setResultFilter("review")}>Peer review</button>
+                    <button className={resultFilter === "rejected" ? "selected" : ""} onClick={() => setResultFilter("rejected")}>Rejected</button>
+                    <button className={resultFilter === "all" ? "selected" : ""} onClick={() => setResultFilter("all")}>All rows</button>
+                  </div>
+                )}
+                <div className="search-filter">
+                  <label>
+                    <span aria-hidden="true">⌕</span>
+                    <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search company or code" aria-label="Search company or code" />
+                  </label>
+                  <select value={industry} onChange={(event) => setIndustry(event.target.value)} aria-label="Filter by industry">
+                    {industries.map((item) => <option key={item}>{item}</option>)}
+                  </select>
+                  <button className="export-button" onClick={exportAudit}>Export audit</button>
+                </div>
+              </div>
+
+              <div className="result-table">
+                <div className="result-head">
+                  <span>Company</span><span>Stream</span><span>ROE / ROCE</span><span>Growth 3Y</span><span>Outcome</span><span />
+                </div>
+                {visibleResults.map((result) => (
+                  <article className="result-row" key={result.id}>
+                    <button className="result-company" onClick={() => setSelected(result)}>
+                      <span>{(result.nseCode || result.name).slice(0, 2).toUpperCase()}</span>
+                      <div><strong>{result.name}</strong><small>{result.nseCode || "No NSE code"} · {result.industry}</small></div>
+                    </button>
+                    <span className="stream">{result.isFinancial ? "Financial" : "Non-financial"}</span>
+                    <span className="metric-pair"><b>{formatMetric(result.metrics.roe)}</b><small>{formatMetric(result.metrics.roce)}</small></span>
+                    <span className="metric-pair"><b>{formatMetric(result.metrics.profit3)}</b><small>{formatMetric(result.metrics.sales3)}</small></span>
+                    <span className={`outcome ${result.gateStatus} ${result.decision}`}>
+                      <i /> {resultLabel(result)}
+                    </span>
+                    <button className="inspect-button" onClick={() => setSelected(result)} aria-label={`Inspect ${result.name}`}>→</button>
+                  </article>
+                ))}
+                {!visibleResults.length && (
+                  <div className="empty-results">
+                    <strong>{view === "watchlist" ? "No companies approved yet" : "No companies match this view"}</strong>
+                    <p>{view === "watchlist" ? "Approve companies from the peer-review queue after completing your manual checks." : "Try another industry or search term."}</p>
+                  </div>
+                )}
+              </div>
+              <p className="research-note">This is a research workflow, not investment advice. Screener data can contain errors; verify company filings before acting.</p>
+            </>
+          )}
+        </section>
+      )}
+
+      {view === "rules" && (
+        <section className="rulebook">
+          <div className="rulebook-intro">
+            <p className="eyebrow">THE TRANSCRIPT RULEBOOK</p>
+            <h1>No mystery score.<br /><em>Just visible gates.</em></h1>
+            <p>
+              The model is deliberately two-stage: automatic exclusion first,
+              human peer comparison second. Every threshold remains visible.
+            </p>
+          </div>
+
+          <div className="rule-grid">
+            <article className="rule-card primary-rule">
+              <span>STREAM 01</span>
+              <h2>Non-financial companies</h2>
+              <code>
+                Pledged percentage = 0{"\n"}
+                AND Return on equity &gt; 8{"\n"}
+                AND Average ROE 3Years &gt; 8{"\n"}
+                AND Average ROE 5Years &gt; 8{"\n"}
+                AND Return on capital employed &gt; 8{"\n"}
+                AND Average ROCE 3Years &gt; 8{"\n"}
+                AND Average ROCE 5Years &gt; 8{"\n"}
+                AND Debt to equity &lt;= 0.5{"\n"}
+                AND Net Profit &gt; 100{"\n"}
+                AND Price to earning / Industry PE &lt;= 2
+              </code>
+              <p>Then require positive 3Y/5Y profit growth, positive 3Y/5Y sales growth, positive OPM, and both exchange codes.</p>
+            </article>
+
+            <article className="rule-card">
+              <span>STREAM 02</span>
+              <h2>Banks, NBFCs & financials</h2>
+              <ul>
+                <li>ROCE at least 8%</li>
+                <li>Current, 3Y and 5Y average ROE at least 12%</li>
+                <li>Positive 3Y/5Y profit and sales growth</li>
+                <li>Both NSE and BSE codes required</li>
+                <li>Debt-to-equity is intentionally ignored</li>
+                <li>Institutional ownership is manually reviewed</li>
+              </ul>
+              <p>Financial subtypes must be compared separately. A bank is not a valid peer for a housing financier or AMC.</p>
+            </article>
+
+            <article className="rule-card">
+              <span>STAGE 03</span>
+              <h2>Peer review</h2>
+              <ul>
+                <li>Compare PEG, current ratio and quick ratio within industry</li>
+                <li>Inspect latest quarter and trailing-12-month direction</li>
+                <li>Use 1Y chart behaviour for short-term suitability</li>
+                <li>Use 3Y/5Y behaviour for longer-term suitability</li>
+                <li>Document why a survivor is approved or declined</li>
+              </ul>
+              <p>Passing hard gates makes a company reviewable—not investable.</p>
+            </article>
+          </div>
+        </section>
+      )}
 
       {selected && (
         <div className="drawer-backdrop" role="presentation" onMouseDown={() => setSelected(null)}>
-          <aside className="detail-drawer" role="dialog" aria-modal="true" aria-labelledby="detail-title" onMouseDown={(event) => event.stopPropagation()}>
-            <div className="drawer-header">
-              <div className="drawer-company">
-                <span className="ticker-icon large" style={{ background: selected.color }}>{selected.ticker.slice(0, 2)}</span>
-                <div><p>{selected.market} · {selected.sector}</p><h2 id="detail-title">{selected.name}</h2></div>
+          <aside className="detail-drawer" role="dialog" aria-modal="true" aria-labelledby="company-title" onMouseDown={(event) => event.stopPropagation()}>
+            <div className="drawer-top">
+              <div>
+                <p className="eyebrow">{selected.isFinancial ? "FINANCIAL STREAM" : "NON-FINANCIAL STREAM"}</p>
+                <h2 id="company-title">{selected.name}</h2>
+                <span>{selected.nseCode || "No NSE"} · {selected.bseCode || "No BSE"} · {selected.industry}</span>
               </div>
-              <button className="close-button" onClick={() => setSelected(null)} aria-label="Close details">×</button>
+              <button onClick={() => setSelected(null)} aria-label="Close company review">×</button>
             </div>
-            <div className="drawer-price">
-              <strong>{formatPrice(selected)}</strong>
-              <span className={selected.change >= 0 ? "positive" : "negative"}>
-                {selected.change >= 0 ? "+" : ""}{selected.change.toFixed(2)}% today
-              </span>
+
+            <div className={`decision-banner ${selected.gateStatus} ${selected.decision}`}>
+              <i />
+              <div><strong>{resultLabel(selected)}</strong><span>{selected.failures.length ? `${selected.failures.length} hard gates failed` : "Automatic gates passed; peer review remains"}</span></div>
             </div>
-            <div className="large-chart">
-              {selected.spark.map((point, index) => (
-                <i key={index} style={{ height: `${point}%`, background: selected.color }} />
-              ))}
-            </div>
-            <div className="thesis">
-              <span>THE QUICK TAKE</span>
-              <p>{selected.note}</p>
-            </div>
-            <div className="metrics">
-              <div><span>Signal score</span><strong>{selected.score}<small>/100</small></strong></div>
-              <div><span>Market cap</span><strong>{selected.marketCap}</strong></div>
-              <div><span>P/E ratio</span><strong>{selected.pe.toFixed(1)}×</strong></div>
-              <div><span>Dividend yield</span><strong>{selected.dividend.toFixed(2)}%</strong></div>
-            </div>
-            <button className={`drawer-track ${watchlist.includes(selected.ticker) ? "tracked" : ""}`} onClick={() => toggleWatchlist(selected.ticker)}>
-              {watchlist.includes(selected.ticker) ? "✓ Added to watchlist" : "+ Add to watchlist"}
-            </button>
+
+            <section className="check-section">
+              <div className="drawer-section-title"><h3>Rule audit</h3><span>{selected.checks.filter((check) => check.pass).length}/{selected.checks.length} passed</span></div>
+              <div className="check-list">
+                {selected.checks.map((check) => (
+                  <div className={check.pass ? "pass" : "fail"} key={check.id}>
+                    <i>{check.pass ? "✓" : "×"}</i>
+                    <span><strong>{check.label}</strong><small>{check.rule}</small></span>
+                    <b>{typeof check.value === "number" ? check.value.toLocaleString("en-IN", { maximumFractionDigits: 2 }) : check.value ?? "Missing"}</b>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section className="check-section">
+              <div className="drawer-section-title"><h3>Manual review</h3><span>Required</span></div>
+              <div className="warning-list">
+                {selected.warnings.map((warning) => <p key={warning}>{warning}</p>)}
+              </div>
+              <div className="quick-metrics">
+                <div><span>PEG</span><strong>{formatMetric(selected.metrics.peg, "")}</strong></div>
+                <div><span>Current</span><strong>{formatMetric(selected.metrics.currentRatio, "")}</strong></div>
+                <div><span>Quick</span><strong>{formatMetric(selected.metrics.quickRatio, "")}</strong></div>
+                <div><span>1Y return</span><strong>{formatMetric(selected.metrics.return1)}</strong></div>
+                <div><span>3Y return</span><strong>{formatMetric(selected.metrics.return3)}</strong></div>
+                <div><span>5Y return</span><strong>{formatMetric(selected.metrics.return5)}</strong></div>
+              </div>
+            </section>
+
+            {selected.gateStatus === "review" && (
+              <ReviewDecision
+                result={selected}
+                onSave={(decision, notes) => void updateDecision(selected.id, decision, notes)}
+              />
+            )}
           </aside>
         </div>
       )}
+
+      {showColumns && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={() => setShowColumns(false)}>
+          <section className="column-modal" role="dialog" aria-modal="true" aria-labelledby="columns-title" onMouseDown={(event) => event.stopPropagation()}>
+            <div className="modal-heading">
+              <div><p className="eyebrow">SCREENER → EDIT COLUMNS</p><h2 id="columns-title">Include these columns</h2></div>
+              <button onClick={() => setShowColumns(false)} aria-label="Close columns list">×</button>
+            </div>
+            <p>Use the latest-results checkbox in Screener before exporting. Signalist recognizes common abbreviated column names too.</p>
+            <div className="column-list">
+              {recommendedColumns.map((column, index) => <span key={column}><b>{String(index + 1).padStart(2, "0")}</b>{column}</span>)}
+            </div>
+            <button className="primary-button" onClick={() => setShowColumns(false)}>Got it</button>
+          </section>
+        </div>
+      )}
     </main>
+  );
+}
+
+function ReviewDecision({
+  result,
+  onSave,
+}: {
+  result: ScreeningResult;
+  onSave: (decision: Decision, notes: string) => void;
+}) {
+  const [notes, setNotes] = useState(result.notes);
+
+  useEffect(() => setNotes(result.notes), [result.id, result.notes]);
+
+  return (
+    <section className="decision-section">
+      <label htmlFor="review-notes">Peer-review notes</label>
+      <textarea
+        id="review-notes"
+        value={notes}
+        onChange={(event) => setNotes(event.target.value)}
+        placeholder="Compare direct peers, latest quarter, ownership and chart behaviour. Record why you trust or reject this company."
+      />
+      <div>
+        <button className="decline-button" onClick={() => onSave("rejected", notes)}>Decline</button>
+        <button className="approve-button" onClick={() => onSave("approved", notes)}>Approve for watchlist</button>
+      </div>
+    </section>
   );
 }

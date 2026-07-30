@@ -22,9 +22,9 @@ export async function generateMetadata(): Promise<Metadata> {
     (host.startsWith("localhost") ? "http" : "https");
   const base = new URL(`${protocol}://${host}`);
   const image = new URL("/og.png", base).toString();
-  const title = "Signalist — Stock Discovery & Watchlists";
+  const title = "Signalist India — Screener CSV Research Workflow";
   const description =
-    "Discover compelling stocks, compare key signals, and build a focused watchlist.";
+    "Import a Screener Premium CSV, apply transcript-based Indian equity filters, review industry peers, and maintain an auditable approved watchlist.";
 
   return {
     metadataBase: base,
@@ -33,7 +33,7 @@ export async function generateMetadata(): Promise<Metadata> {
     openGraph: {
       title,
       description,
-      images: [{ url: image, width: 1200, height: 630, alt: "Signalist — Find conviction. Track the signal." }],
+      images: [{ url: image, width: 1200, height: 630, alt: "Signalist India — From raw CSV to a defensible list." }],
     },
     twitter: {
       card: "summary_large_image",
