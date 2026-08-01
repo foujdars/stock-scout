@@ -19,8 +19,9 @@ import {
 } from "../lib/local-screening-store";
 import { PeerComparison } from "./peer-comparison";
 import { RankingLab } from "./ranking-lab";
+import { CompanyRater } from "./company-rater";
 
-type View = "import" | "review" | "compare" | "rankings" | "watchlist" | "rules";
+type View = "import" | "review" | "compare" | "rankings" | "rate" | "watchlist" | "rules";
 type ResultFilter = "review" | "rejected" | "all";
 type CompanyTypeFilter = "all" | "non-financial" | "financial";
 type StorageMode = "loading" | "local" | "cloud";
@@ -402,6 +403,7 @@ export default function Home() {
           </button>
           <button className={view === "compare" ? "active" : ""} onClick={() => openView("compare")}>Compare</button>
           <button className={view === "rankings" ? "active" : ""} onClick={() => openView("rankings")}>Top stocks</button>
+          <button className={view === "rate" ? "active" : ""} onClick={() => openView("rate")}>Rate company</button>
           <button className={view === "watchlist" ? "active" : ""} onClick={() => openView("watchlist")}>
             Approved {counts.approved > 0 && <span>{counts.approved}</span>}
           </button>
@@ -733,6 +735,8 @@ export default function Home() {
           onInspect={(stockId) => setSelectedId(stockId)}
         />
       )}
+
+      {view === "rate" && <CompanyRater />}
 
       {view === "rules" && (
         <section className="rulebook">
