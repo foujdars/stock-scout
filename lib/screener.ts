@@ -10,6 +10,7 @@ export type RuleCheck = {
 };
 
 export type StockMetrics = {
+  currentPrice: number | null;
   pledged: number | null;
   roe: number | null;
   roe3: number | null;
@@ -35,6 +36,14 @@ export type StockMetrics = {
   return1: number | null;
   return3: number | null;
   return5: number | null;
+  quarterSales: number | null;
+  quarterProfit: number | null;
+  quarterSalesGrowth: number | null;
+  quarterProfitGrowth: number | null;
+  ttmSales: number | null;
+  ttmProfit: number | null;
+  priorYearSales: number | null;
+  priorYearProfit: number | null;
 };
 
 export type ScreeningResult = {
@@ -62,6 +71,70 @@ export type ScreeningRunPayload = {
   missingColumns: string[];
 };
 
+const completenessMetricKeys: ReadonlyArray<keyof StockMetrics> = [
+  "currentPrice",
+  "pledged",
+  "roe",
+  "roe3",
+  "roe5",
+  "roce",
+  "roce3",
+  "roce5",
+  "debtEquity",
+  "netProfit",
+  "pe",
+  "industryPe",
+  "profit3",
+  "profit5",
+  "sales3",
+  "sales5",
+  "opm",
+  "peg",
+  "currentRatio",
+  "quickRatio",
+  "promoter",
+  "fii",
+  "dii",
+  "quarterSales",
+  "quarterProfit",
+  "quarterSalesGrowth",
+  "quarterProfitGrowth",
+  "ttmSales",
+  "ttmProfit",
+  "priorYearSales",
+  "priorYearProfit",
+];
+
+function hasText(value: string) {
+  const normalized = value.trim().toLowerCase();
+  return Boolean(normalized && normalized !== "-" && normalized !== "na");
+}
+
+export function hasCompleteCompanyData(result: ScreeningResult) {
+  return (
+    hasText(result.name) &&
+    !/^Company \d+$/i.test(result.name.trim()) &&
+    hasText(result.isin) &&
+    hasText(result.nseCode) &&
+    hasText(result.bseCode) &&
+    hasText(result.industry) &&
+    result.industry !== "Unclassified" &&
+    completenessMetricKeys.every((key) => result.metrics[key] != null)
+  );
+}
+
+export function screenerCompanyUrl(result: ScreeningResult) {
+  const rawCode = hasText(result.nseCode)
+    ? result.nseCode
+    : hasText(result.bseCode)
+      ? result.bseCode
+      : "";
+  const code = rawCode.trim().replace(/\.0+$/, "");
+  return code
+    ? `https://www.screener.in/company/${encodeURIComponent(code)}/consolidated/`
+    : null;
+}
+
 type CsvRow = Record<string, string>;
 
 const aliasMap = {
@@ -70,6 +143,7 @@ const aliasMap = {
   nseCode: ["nsecode", "nse", "nsesymbol"],
   bseCode: ["bsecode", "bse", "bsecodevalue"],
   industry: ["industry", "industryname", "sector"],
+  currentPrice: ["currentprice", "cmp", "cmprs"],
   pledged: ["pledgedpercentage", "pledged", "pledgedpercent"],
   roe: ["returnonequity", "roe"],
   roe3: ["averagereturnonequity3years", "roe3yr", "roe3yrs", "roe3years"],
@@ -95,6 +169,14 @@ const aliasMap = {
   return1: ["returnover1year", "return1year", "1yrreturn", "1yearreturn"],
   return3: ["returnover3years", "return3years", "3yrsreturn", "3yearreturn"],
   return5: ["returnover5years", "return5years", "5yrsreturn", "5yearreturn"],
+  quarterSales: ["saleslatestquarter", "salesqtr", "salesqtrrscr"],
+  quarterProfit: ["netprofitlatestquarter", "npqtr", "npqtrrscr"],
+  quarterSalesGrowth: ["yoyquarterlysalesgrowth", "qtrsalesvar", "qtrsalesvarpercentage"],
+  quarterProfitGrowth: ["yoyquarterlyprofitgrowth", "qtrprofitvar", "qtrprofitvarpercentage"],
+  ttmSales: ["sales", "sales12m", "salesttm", "saleslast12months"],
+  ttmProfit: ["netprofit", "netprofit12m", "netprofitttm", "netprofitlast12months"],
+  priorYearSales: ["saleslastyear", "salespreviousyear", "salesprecedingyear"],
+  priorYearProfit: ["netprofitlastyear", "netprofitpreviousyear", "netprofitprecedingyear"],
 } as const;
 
 export const recommendedColumns = [
@@ -128,6 +210,14 @@ export const recommendedColumns = [
   "Return over 1year",
   "Return over 3years",
   "Return over 5years",
+  "Current Price",
+  "Sales latest quarter",
+  "Net profit latest quarter",
+  "YOY Quarterly sales growth",
+  "YOY Quarterly profit growth",
+  "Sales",
+  "Sales last year",
+  "Net Profit last year",
 ];
 
 const mandatoryKeys = [

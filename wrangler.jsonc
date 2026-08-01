@@ -1,0 +1,33 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "stock-scout",
+	"account_id": "5e0e81af8775df32e43ebb89960d0804",
+	"main": "./worker/index.ts",
+	"compatibility_date": "2026-05-22",
+	"compatibility_flags": [
+		"nodejs_compat",
+		"global_fetch_strictly_public"
+	],
+	"preview_urls": true,
+	"assets": {
+		"not_found_handling": "none",
+		"binding": "ASSETS"
+	},
+	"images": {
+		"binding": "IMAGES"
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "stock-scout-db",
+			"database_id": "9a5a5c92-a220-45f1-b857-a5553b7700bd",
+			"migrations_dir": "drizzle"
+		}
+	],
+	"r2_buckets": [
+		{
+			"binding": "UPLOADS",
+			"bucket_name": "stock-scout-uploads"
+		}
+	]
+}

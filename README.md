@@ -1,98 +1,99 @@
-# vinext-starter
+# Signalist India
 
-A clean full-stack starter running on
-[vinext](https://github.com/cloudflare/vinext), with optional Cloudflare D1 and
-Drizzle support.
+Signalist India turns a Screener Premium CSV export into an auditable Indian
+stock-research workflow. It applies separate transcript-based rules to ordinary
+companies and financial businesses, explains each failed gate, and lets the
+researcher approve, decline, and annotate candidates.
 
-## Prerequisites
+## Stack
 
-- Node.js `>=22.13.0`
+- Next.js App Router on vinext
+- Cloudflare Workers
+- Cloudflare D1 for screening runs and decisions
+- Cloudflare R2 for original CSV uploads
+- Drizzle ORM and migrations
 
-## Quick Start
+## Local development
+
+Requires Node.js 22.13 or newer.
 
 ```bash
 npm install
-npm run dev
+npm run local
+```
+
+Open `http://localhost:3000`. When the site runs on localhost it automatically
+switches to laptop mode:
+
+- CSV files up to 100 MB are evaluated in a background browser worker.
+- The original CSV, results, notes, and decisions stay in IndexedDB on this
+  browser profile.
+- Results are paginated in groups of 100 so full-market exports remain usable.
+- Cloudflare D1, R2, request-size, and query-batch limits are bypassed.
+
+Windows users can instead double-click `Start Signalist Local.cmd`. Keep its
+terminal window open while using the website and press `Ctrl+C` to stop it.
+
+Local data belongs to the exact browser profile and `localhost:3000` origin.
+Clearing that browser's site data removes saved local runs. The audit export
+remains the portable backup.
+
+## Cloudflare resources
+
+The application expects these bindings:
+
+- `DB` → D1 database `stock-scout-db`
+- `UPLOADS` → R2 bucket `stock-scout-uploads`
+- `ASSETS` → vinext static assets
+- `IMAGES` → Cloudflare Images binding
+
+Enable R2 for the Cloudflare account before creating the upload bucket:
+
+```bash
+npx wrangler r2 bucket create stock-scout-uploads
+```
+
+Apply pending database migrations:
+
+```bash
+npm run db:migrate:remote
+```
+
+## Build and deploy
+
+```bash
 npm run build
+npx wrangler deploy
 ```
 
-This starter does not use `wrangler.jsonc`.
+Or run both steps:
 
-## Included Shape
-
-- edit site code under `app/`
-- `.openai/hosting.json` declares optional Sites D1 and R2 bindings
-- `vite.config.ts` simulates declared bindings for local development
-- `db/schema.ts` starts intentionally empty
-- `examples/d1/` contains an optional D1 example surface
-- `drizzle.config.ts` supports local migration generation when needed
-
-## Workspace Auth Headers
-
-OpenAI workspace sites can read the current user's email from
-`oai-authenticated-user-email`.
-
-SIWC-authenticated workspace sites may also receive
-`oai-authenticated-user-full-name` when the user's SIWC profile has a non-empty
-`name` claim. The full-name value is percent-encoded UTF-8 and is accompanied by
-`oai-authenticated-user-full-name-encoding: percent-encoded-utf-8`.
-
-Treat the full name as optional and fall back to email when it is absent:
-
-```tsx
-import { headers } from "next/headers";
-
-export default async function Home() {
-  const requestHeaders = await headers();
-  const email = requestHeaders.get("oai-authenticated-user-email");
-  const encodedFullName = requestHeaders.get("oai-authenticated-user-full-name");
-  const fullName =
-    encodedFullName &&
-    requestHeaders.get("oai-authenticated-user-full-name-encoding") ===
-      "percent-encoded-utf-8"
-      ? decodeURIComponent(encodedFullName)
-      : null;
-
-  const displayName = fullName ?? email;
-  // ...
-}
+```bash
+npm run deploy:cloudflare
 ```
 
-## Optional Dispatch-Owned ChatGPT Sign-In
+### Vercel
 
-Import the ready-to-use helpers from `app/chatgpt-auth.ts` when the site needs
-optional or required ChatGPT sign-in:
+Vercel builds the vinext application through Nitro. Screening CSVs, results,
+notes, and decisions use browser-local IndexedDB on Vercel, so large files are
+not uploaded to a server. Upstox chart requests continue to use the hosted API
+route.
 
-- Use `getChatGPTUser()` for optional signed-in UI.
-- Use `requireChatGPTUser(returnTo)` for server-rendered pages that should send
-  anonymous visitors through Sign in with ChatGPT.
-- Use `chatGPTSignInPath(returnTo)` and `chatGPTSignOutPath(returnTo)` for
-  browser links or actions.
-- Pass a same-origin relative `returnTo` path for the destination after sign-in
-  or sign-out. The helper validates and safely encodes it.
-- Mark protected pages with `export const dynamic = "force-dynamic"` because
-  they depend on per-request identity headers.
+Connect this repository in Vercel or deploy it with the Vercel CLI. The included
+`vercel.json` selects the correct build command and output automatically.
 
-Dispatch owns `/signin-with-chatgpt`, `/signout-with-chatgpt`, `/callback`, the
-OAuth cookies, and identity header injection. Do not implement app routes for
-those reserved paths. Routes that do not import and call the helper remain
-anonymous-compatible.
+For automatic deployments, connect `foujdars/stock-scout` to the `stock-scout`
+Worker under Cloudflare **Settings → Builds**. Use `main` as the production
+branch, `/` as the root directory, `npm run build` as the build command, and
+`npx wrangler deploy` as the deploy command.
 
-SIWC establishes identity only; it does not prove workspace membership. Use the
-Sites hosting platform's access policy controls for workspace-wide restrictions,
-or enforce explicit server-side membership or allowlist checks.
+## Database migrations
 
-Use SIWC for account pages, user-specific dashboards, saved records, and write
-actions tied to the current ChatGPT user. Leave public content anonymous.
+Update `db/schema.ts`, generate a migration, inspect the SQL, then apply it:
 
-## Useful Commands
+```bash
+npm run db:generate
+npm run db:migrate:remote
+```
 
-- `npm run dev`: start local development
-- `npm run build`: verify the vinext build output
-- `npm test`: build the starter and verify its rendered loading skeleton
-- `npm run db:generate`: generate Drizzle migrations after schema changes
-
-## Learn More
-
-- [vinext Documentation](https://github.com/cloudflare/vinext)
-- [Drizzle D1 Guide](https://orm.drizzle.team/docs/get-started/d1-new)
+The generated SQL files live in `drizzle/`.

@@ -3,15 +3,65 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   evaluateScreenerCsv,
+  hasCompleteCompanyData,
   recommendedColumns,
   sampleCsv,
+  screenerCompanyUrl,
   type Decision,
   type ScreeningResult,
   type ScreeningRunPayload,
 } from "../lib/screener";
+import {
+  loadLatestLocalRun,
+  requestPersistentLocalStorage,
+  saveLocalRun,
+  updateLocalDecision,
+} from "../lib/local-screening-store";
+import { PeerComparison } from "./peer-comparison";
+import { RankingLab } from "./ranking-lab";
 
-type View = "import" | "review" | "watchlist" | "rules";
+type View = "import" | "review" | "compare" | "rankings" | "watchlist" | "rules";
 type ResultFilter = "review" | "rejected" | "all";
+type CompanyTypeFilter = "all" | "non-financial" | "financial";
+type StorageMode = "loading" | "local" | "cloud";
+
+const PAGE_SIZE = 100;
+const LOCAL_FILE_LIMIT = 100 * 1024 * 1024;
+const CLOUD_FILE_LIMIT = 10 * 1024 * 1024;
+
+function evaluateFileInWorker(
+  file: File,
+  onStatus: (label: string) => void,
+) {
+  return new Promise<ScreeningRunPayload>((resolve, reject) => {
+    const worker = new Worker(new URL("./screener.worker.ts", import.meta.url), {
+      type: "module",
+    });
+
+    worker.onmessage = (
+      event: MessageEvent<
+        | { type: "status"; label: string }
+        | { type: "complete"; run: ScreeningRunPayload }
+        | { type: "error"; message: string }
+      >,
+    ) => {
+      if (event.data.type === "status") {
+        onStatus(event.data.label);
+      } else if (event.data.type === "complete") {
+        worker.terminate();
+        resolve(event.data.run);
+      } else {
+        worker.terminate();
+        reject(new Error(event.data.message));
+      }
+    };
+    worker.onerror = (event) => {
+      worker.terminate();
+      reject(new Error(event.message || "The background screening worker failed"));
+    };
+    worker.postMessage({ file });
+  });
+}
 
 function formatMetric(value: number | null, suffix = "%") {
   return value == null ? "—" : `${value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}${suffix}`;
@@ -33,16 +83,46 @@ export default function Home() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [view, setView] = useState<View>("import");
   const [run, setRun] = useState<ScreeningRunPayload | null>(null);
-  const [selected, setSelected] = useState<ScreeningResult | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [resultFilter, setResultFilter] = useState<ResultFilter>("review");
+  const [companyTypeFilter, setCompanyTypeFilter] = useState<CompanyTypeFilter>("all");
   const [query, setQuery] = useState("");
   const [industry, setIndustry] = useState("All industries");
   const [isDragging, setIsDragging] = useState(false);
   const [showColumns, setShowColumns] = useState(false);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [notice, setNotice] = useState("");
+  const [storageMode, setStorageMode] = useState<StorageMode>("loading");
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [processingLabel, setProcessingLabel] = useState("");
+  const [page, setPage] = useState(1);
+  const [hideIncomplete, setHideIncomplete] = useState(false);
+  const [hideFinancial, setHideFinancial] = useState(true);
 
   useEffect(() => {
+    const isLocal =
+      process.env.NEXT_PUBLIC_STORAGE_MODE === "local" ||
+      ["localhost", "127.0.0.1", "::1"].includes(window.location.hostname);
+    queueMicrotask(() => setStorageMode(isLocal ? "local" : "cloud"));
+
+    if (isLocal) {
+      void requestPersistentLocalStorage().catch(() => {
+        // Storage persistence is best effort; IndexedDB remains available.
+      });
+      loadLatestLocalRun()
+        .then((savedRun) => {
+          if (savedRun) {
+            setRun(savedRun);
+            setView("review");
+            setSaveState("saved");
+          }
+        })
+        .catch(() => {
+          setNotice("Local storage is unavailable in this browser. Use a normal, non-private window.");
+        });
+      return;
+    }
+
     fetch("/api/runs")
       .then((response) => {
         if (!response.ok) throw new Error("No saved screening run");
@@ -52,6 +132,7 @@ export default function Home() {
         if (data.run) {
           setRun(data.run);
           setView("review");
+          setSaveState("saved");
         }
       })
       .catch(() => {
@@ -59,39 +140,71 @@ export default function Home() {
       });
   }, []);
 
-  useEffect(() => {
-    if (!selected || !run) return;
-    const fresh = run.results.find((result) => result.id === selected.id);
-    if (fresh) setSelected(fresh);
-  }, [run, selected]);
+  const sectorResults = useMemo(
+    () => (run?.results ?? []).filter((result) => !hideFinancial || !result.isFinancial),
+    [run, hideFinancial],
+  );
+
+  const financialCount = useMemo(
+    () => (run?.results ?? []).filter((result) => result.isFinancial).length,
+    [run],
+  );
+
+  const incompleteCount = useMemo(
+    () => sectorResults.filter((result) => !hasCompleteCompanyData(result)).length,
+    [sectorResults],
+  );
+
+  const displayedRun = useMemo(() => {
+    if (!run) return run;
+    return {
+      ...run,
+      results: hideIncomplete
+        ? sectorResults.filter(hasCompleteCompanyData)
+        : sectorResults,
+    };
+  }, [run, hideIncomplete, sectorResults]);
+
+  const selected = useMemo(
+    () => displayedRun?.results.find((result) => result.id === selectedId) ?? null,
+    [displayedRun, selectedId],
+  );
+  const selectedScreenerUrl = selected ? screenerCompanyUrl(selected) : null;
 
   const counts = useMemo(() => {
-    const results = run?.results ?? [];
+    const results = displayedRun?.results ?? [];
     return {
       total: results.length,
       review: results.filter((result) => result.gateStatus === "review" && result.decision === "pending").length,
       hardRejected: results.filter((result) => result.gateStatus === "rejected").length,
       approved: results.filter((result) => result.decision === "approved").length,
       financial: results.filter((result) => result.isFinancial).length,
+      nonFinancial: results.filter((result) => !result.isFinancial).length,
+      financialReview: results.filter((result) => result.isFinancial && result.gateStatus === "review" && result.decision === "pending").length,
+      nonFinancialReview: results.filter((result) => !result.isFinancial && result.gateStatus === "review" && result.decision === "pending").length,
     };
-  }, [run]);
+  }, [displayedRun]);
 
   const industries = useMemo(
     () => [
       "All industries",
-      ...Array.from(new Set((run?.results ?? []).map((result) => result.industry))).sort(),
+      ...Array.from(new Set((displayedRun?.results ?? []).map((result) => result.industry))).sort(),
     ],
-    [run],
+    [displayedRun],
   );
 
   const visibleResults = useMemo(() => {
-    const base = run?.results ?? [];
+    const base = displayedRun?.results ?? [];
     return base
       .filter((result) => {
         if (view === "watchlist") return result.decision === "approved";
         if (resultFilter === "review") return result.gateStatus === "review" && result.decision !== "rejected";
         if (resultFilter === "rejected") return result.gateStatus === "rejected" || result.decision === "rejected";
         return true;
+      })
+      .filter((result) => {
+        if (view !== "review" || companyTypeFilter === "all") return true;
+        return companyTypeFilter === "financial" ? result.isFinancial : !result.isFinancial;
       })
       .filter((result) => industry === "All industries" || result.industry === industry)
       .filter((result) =>
@@ -100,39 +213,90 @@ export default function Home() {
           .includes(query.toLowerCase()),
       )
       .sort((left, right) => left.industry.localeCompare(right.industry) || left.name.localeCompare(right.name));
-  }, [run, view, resultFilter, industry, query]);
+  }, [displayedRun, view, resultFilter, companyTypeFilter, industry, query]);
+
+  const pageCount = Math.max(1, Math.ceil(visibleResults.length / PAGE_SIZE));
+  const activePage = Math.min(page, pageCount);
+  const pagedResults = useMemo(
+    () =>
+      visibleResults.slice(
+        (activePage - 1) * PAGE_SIZE,
+        activePage * PAGE_SIZE,
+      ),
+    [visibleResults, activePage],
+  );
 
   async function processFile(file: File) {
+    if (storageMode === "loading") {
+      setNotice("Signalist is still preparing local storage. Please try again in a moment.");
+      return;
+    }
     if (!file.name.toLowerCase().endsWith(".csv")) {
       setNotice("Please choose the CSV downloaded from Screener.");
       return;
     }
-
-    setNotice("");
-    const text = await file.text();
-    const evaluated = evaluateScreenerCsv(text, file.name);
-    if (!evaluated.results.length) {
-      setNotice("The file has headers but no company rows.");
+    const fileLimit = storageMode === "local" ? LOCAL_FILE_LIMIT : CLOUD_FILE_LIMIT;
+    if (file.size > fileLimit) {
+      setNotice(
+        storageMode === "local"
+          ? "Local mode accepts CSV files up to 100 MB."
+          : "The hosted site accepts CSV files up to 10 MB. Use the local version for larger exports.",
+      );
       return;
     }
 
-    setRun(evaluated);
-    setView("review");
-    setResultFilter("review");
-    setSaveState("saving");
-
+    setNotice("");
+    setIsProcessing(true);
+    setProcessingLabel("Starting local screening…");
     try {
-      const form = new FormData();
-      form.append("file", file);
-      form.append("payload", JSON.stringify(evaluated));
-      const response = await fetch("/api/runs", { method: "POST", body: form });
-      if (!response.ok) throw new Error("Could not save this run");
-      const data = (await response.json()) as { runId: string };
-      setRun((current) => (current ? { ...current, id: data.runId } : current));
+      let evaluated: ScreeningRunPayload;
+      try {
+        evaluated = await evaluateFileInWorker(file, setProcessingLabel);
+      } catch {
+        setProcessingLabel("Applying screening rules…");
+        evaluated = evaluateScreenerCsv(await file.text(), file.name);
+      }
+
+      if (!evaluated.results.length) {
+        setNotice("The file has headers but no company rows.");
+        return;
+      }
+
+      setRun(evaluated);
+      setView("review");
+      setResultFilter("review");
+      setCompanyTypeFilter("all");
+      setPage(1);
+      setSaveState("saving");
+      setProcessingLabel(
+        storageMode === "local"
+          ? `Saving ${evaluated.results.length.toLocaleString("en-IN")} rows on this laptop…`
+          : "Saving the run privately…",
+      );
+
+      if (storageMode === "local") {
+        const saved = await saveLocalRun(evaluated, file);
+        setRun(saved);
+      } else {
+        const form = new FormData();
+        form.append("file", file);
+        form.append("payload", JSON.stringify(evaluated));
+        const response = await fetch("/api/runs", { method: "POST", body: form });
+        if (!response.ok) throw new Error("Could not save this run");
+        const data = (await response.json()) as { runId: string };
+        setRun((current) => (current ? { ...current, id: data.runId } : current));
+      }
       setSaveState("saved");
     } catch {
       setSaveState("error");
-      setNotice("The analysis is ready, but this run could not be saved online. You can still review and export it now.");
+      setNotice(
+        storageMode === "local"
+          ? "The analysis is ready, but the browser could not save the complete run locally. Check available disk space and use a normal browser window."
+          : "The analysis is ready, but this run could not be saved online. You can still review and export it now.",
+      );
+    } finally {
+      setIsProcessing(false);
+      setProcessingLabel("");
     }
   }
 
@@ -155,13 +319,22 @@ export default function Home() {
 
     if (!run?.id) return;
     try {
-      await fetch("/api/results", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ runId: run.id, stockId, decision, notes }),
-      });
+      if (storageMode === "local") {
+        await updateLocalDecision(run.id, stockId, decision, notes);
+      } else {
+        const response = await fetch("/api/results", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ runId: run.id, stockId, decision, notes }),
+        });
+        if (!response.ok) throw new Error("Could not save the decision");
+      }
     } catch {
-      setNotice("The decision is visible now but could not be saved online.");
+      setNotice(
+        storageMode === "local"
+          ? "The decision is visible now but could not be saved on this laptop."
+          : "The decision is visible now but could not be saved online.",
+      );
     }
   }
 
@@ -209,27 +382,40 @@ export default function Home() {
     URL.revokeObjectURL(url);
   }
 
+  function openView(nextView: View) {
+    setView(nextView);
+    setPage(1);
+  }
+
   return (
     <main>
       <header className="app-header">
-        <button className="brand" onClick={() => setView("import")} aria-label="Signalist import desk">
+        <button className="brand" onClick={() => openView("import")} aria-label="Signalist import desk">
           <span className="brand-mark"><i /><i /><i /></span>
           <span>SIGNALIST</span>
           <small>INDIA</small>
         </button>
         <nav aria-label="Primary navigation">
-          <button className={view === "import" ? "active" : ""} onClick={() => setView("import")}>Import</button>
-          <button className={view === "review" ? "active" : ""} onClick={() => setView("review")}>
+          <button className={view === "import" ? "active" : ""} onClick={() => openView("import")}>Import</button>
+          <button className={view === "review" ? "active" : ""} onClick={() => openView("review")}>
             Review {counts.review > 0 && <span>{counts.review}</span>}
           </button>
-          <button className={view === "watchlist" ? "active" : ""} onClick={() => setView("watchlist")}>
+          <button className={view === "compare" ? "active" : ""} onClick={() => openView("compare")}>Compare</button>
+          <button className={view === "rankings" ? "active" : ""} onClick={() => openView("rankings")}>Top stocks</button>
+          <button className={view === "watchlist" ? "active" : ""} onClick={() => openView("watchlist")}>
             Approved {counts.approved > 0 && <span>{counts.approved}</span>}
           </button>
-          <button className={view === "rules" ? "active" : ""} onClick={() => setView("rules")}>Rulebook</button>
+          <button className={view === "rules" ? "active" : ""} onClick={() => openView("rules")}>Rulebook</button>
         </nav>
         <div className="header-meta">
           <i />
-          {run ? `${run.results.length} rows loaded` : "Ready for Screener CSV"}
+          {storageMode === "local"
+            ? run
+              ? `Local · ${run.results.length.toLocaleString("en-IN")} rows`
+              : "Local laptop mode"
+            : run
+              ? `${run.results.length.toLocaleString("en-IN")} rows loaded`
+              : "Ready for Screener CSV"}
         </div>
       </header>
 
@@ -271,7 +457,11 @@ export default function Home() {
             <span className="upload-icon" aria-hidden="true">CSV</span>
             <p className="eyebrow">START A SCREENING RUN</p>
             <h2>Drop your Screener export here</h2>
-            <p>Your original file and evaluated run are stored privately for future review.</p>
+            <p>
+              {storageMode === "local"
+                ? "Large files are processed in the background and stored only in this browser on your laptop."
+                : "Your original file and evaluated run are stored privately for future review."}
+            </p>
             <input
               ref={inputRef}
               type="file"
@@ -282,12 +472,27 @@ export default function Home() {
               }}
               hidden
             />
-            <button className="primary-button" onClick={() => inputRef.current?.click()}>Choose CSV file</button>
+            <button
+              className="primary-button"
+              disabled={isProcessing || storageMode === "loading"}
+              onClick={() => inputRef.current?.click()}
+            >
+              {isProcessing
+                ? processingLabel
+                : storageMode === "loading"
+                  ? "Preparing local mode…"
+                  : "Choose CSV file"}
+            </button>
             <div className="upload-links">
               <button onClick={() => setShowColumns(true)}>See required columns</button>
               <span>·</span>
-              <button onClick={loadSample}>Try a 5-company sample</button>
+              <button disabled={isProcessing} onClick={loadSample}>Try a 5-company sample</button>
             </div>
+            {storageMode === "local" && (
+              <p className="local-mode-note">
+                LOCAL MODE · Up to 100 MB · Data never leaves this browser
+              </p>
+            )}
             {notice && <p className="notice">{notice}</p>}
           </div>
 
@@ -298,10 +503,10 @@ export default function Home() {
                 <strong>{run.fileName}</strong>
                 <small>{new Date(run.importedAt).toLocaleString("en-IN")}</small>
               </div>
-              <div><strong>{counts.total}</strong><small>Imported</small></div>
+              <div><strong>{run.results.length}</strong><small>Imported</small></div>
               <div><strong>{counts.review}</strong><small>Awaiting review</small></div>
               <div><strong>{counts.approved}</strong><small>Approved</small></div>
-              <button onClick={() => setView("review")}>Open run →</button>
+              <button onClick={() => openView("review")}>Open run →</button>
             </div>
           )}
         </section>
@@ -321,7 +526,17 @@ export default function Home() {
             </div>
             <div className="run-meta">
               <span>{run?.fileName ?? "No CSV imported"}</span>
-              <small>{saveState === "saving" ? "Saving…" : saveState === "error" ? "Not saved online" : run ? `Run ${new Date(run.importedAt).toLocaleDateString("en-IN")}` : ""}</small>
+              <small>
+                {saveState === "saving"
+                  ? "Saving…"
+                  : saveState === "error"
+                    ? storageMode === "local"
+                      ? "Not saved locally"
+                      : "Not saved online"
+                    : run
+                      ? `${storageMode === "local" ? "Saved on laptop" : "Saved privately"} · ${new Date(run.importedAt).toLocaleDateString("en-IN")}`
+                      : ""}
+              </small>
             </div>
           </div>
 
@@ -329,17 +544,86 @@ export default function Home() {
             <div className="no-run">
               <h2>No screening run yet</h2>
               <p>Import a Screener CSV before opening the review desk.</p>
-              <button className="primary-button" onClick={() => setView("import")}>Go to import</button>
+              <button className="primary-button" onClick={() => openView("import")}>Go to import</button>
             </div>
           ) : (
             <>
+              <div className={`completeness-filter ${hideFinancial ? "active" : ""}`}>
+                <div>
+                  <strong>Hide financial-sector companies</strong>
+                  <p>
+                    {hideFinancial
+                      ? `${financialCount.toLocaleString("en-IN")} financial companies hidden. Their imported data is preserved.`
+                      : `${financialCount.toLocaleString("en-IN")} financial companies included in the workspace.`}
+                  </p>
+                </div>
+                <label className="toggle-switch">
+                  <input
+                    type="checkbox"
+                    checked={hideFinancial}
+                    disabled={financialCount === 0}
+                    onChange={(event) => {
+                      setHideFinancial(event.target.checked);
+                      setCompanyTypeFilter("all");
+                      setSelectedId(null);
+                      setIndustry("All industries");
+                      setPage(1);
+                    }}
+                    aria-label="Hide financial-sector companies"
+                  />
+                  <span aria-hidden="true"><i /></span>
+                </label>
+              </div>
+
+              <div className={`completeness-filter ${hideIncomplete ? "active" : ""}`}>
+                <div>
+                  <strong>Hide companies with missing information</strong>
+                  <p>
+                    {hideIncomplete
+                      ? `${incompleteCount.toLocaleString("en-IN")} hidden · ${counts.total.toLocaleString("en-IN")} of ${sectorResults.length.toLocaleString("en-IN")} eligible companies visible. Returns are ignored.`
+                      : `${incompleteCount.toLocaleString("en-IN")} companies contain at least one blank required value. Missing 1Y/3Y/5Y returns are ignored.`}
+                  </p>
+                </div>
+                <label className="toggle-switch">
+                  <input
+                    type="checkbox"
+                    checked={hideIncomplete}
+                    disabled={incompleteCount === 0}
+                    onChange={(event) => {
+                      setHideIncomplete(event.target.checked);
+                      setSelectedId(null);
+                      setIndustry("All industries");
+                      setPage(1);
+                    }}
+                    aria-label="Hide companies with missing information"
+                  />
+                  <span aria-hidden="true"><i /></span>
+                </label>
+              </div>
+
               <div className="stat-strip">
-                <div><span>Imported</span><strong>{counts.total}</strong></div>
+                <div><span>{hideIncomplete || hideFinancial ? "Visible" : "Imported"}</span><strong>{counts.total}</strong></div>
                 <div><span>Peer review</span><strong>{counts.review}</strong></div>
                 <div><span>Hard-gate failed</span><strong>{counts.hardRejected}</strong></div>
                 <div><span>Financial stream</span><strong>{counts.financial}</strong></div>
                 <div className="accent"><span>Approved</span><strong>{counts.approved}</strong></div>
               </div>
+
+              {view === "review" && (
+                <div className={`company-type-overview ${hideFinancial ? "without-financial" : ""}`} aria-label="Filter companies by type">
+                  <button className={companyTypeFilter === "all" ? "active" : ""} onClick={() => { setCompanyTypeFilter("all"); setPage(1); }}>
+                    <span>ALL SCREENED</span><strong>{counts.total}</strong><small>{counts.review} awaiting peer review</small><b>View all →</b>
+                  </button>
+                  <button className={companyTypeFilter === "non-financial" ? "active" : ""} onClick={() => { setCompanyTypeFilter("non-financial"); setPage(1); }}>
+                    <span>STREAM 01</span><strong>{counts.nonFinancial}</strong><small>{counts.nonFinancialReview} non-financial companies awaiting review</small><b>Open non-financial →</b>
+                  </button>
+                  {!hideFinancial && (
+                  <button className={companyTypeFilter === "financial" ? "active" : ""} onClick={() => { setCompanyTypeFilter("financial"); setPage(1); }}>
+                    <span>STREAM 02</span><strong>{counts.financial}</strong><small>{counts.financialReview} financial companies awaiting review</small><b>Open financial →</b>
+                  </button>
+                  )}
+                </div>
+              )}
 
               {run.missingColumns.length > 0 && (
                 <div className="column-alert">
@@ -356,17 +640,17 @@ export default function Home() {
               <div className="table-tools">
                 {view === "review" && (
                   <div className="result-tabs">
-                    <button className={resultFilter === "review" ? "selected" : ""} onClick={() => setResultFilter("review")}>Peer review</button>
-                    <button className={resultFilter === "rejected" ? "selected" : ""} onClick={() => setResultFilter("rejected")}>Rejected</button>
-                    <button className={resultFilter === "all" ? "selected" : ""} onClick={() => setResultFilter("all")}>All rows</button>
+                    <button className={resultFilter === "review" ? "selected" : ""} onClick={() => { setResultFilter("review"); setPage(1); }}>Peer review</button>
+                    <button className={resultFilter === "rejected" ? "selected" : ""} onClick={() => { setResultFilter("rejected"); setPage(1); }}>Rejected</button>
+                    <button className={resultFilter === "all" ? "selected" : ""} onClick={() => { setResultFilter("all"); setPage(1); }}>All rows</button>
                   </div>
                 )}
                 <div className="search-filter">
                   <label>
                     <span aria-hidden="true">⌕</span>
-                    <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search company or code" aria-label="Search company or code" />
+                    <input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Search company or code" aria-label="Search company or code" />
                   </label>
-                  <select value={industry} onChange={(event) => setIndustry(event.target.value)} aria-label="Filter by industry">
+                  <select value={industry} onChange={(event) => { setIndustry(event.target.value); setPage(1); }} aria-label="Filter by industry">
                     {industries.map((item) => <option key={item}>{item}</option>)}
                   </select>
                   <button className="export-button" onClick={exportAudit}>Export audit</button>
@@ -377,19 +661,26 @@ export default function Home() {
                 <div className="result-head">
                   <span>Company</span><span>Stream</span><span>ROE / ROCE</span><span>Growth 3Y</span><span>Outcome</span><span />
                 </div>
-                {visibleResults.map((result) => (
-                  <article className="result-row" key={result.id}>
-                    <button className="result-company" onClick={() => setSelected(result)}>
+                {pagedResults.map((result) => (
+                  <article className={`result-row ${!hideIncomplete && !hasCompleteCompanyData(result) ? "incomplete-data" : ""}`} key={result.id}>
+                    <div className="result-company">
                       <span>{(result.nseCode || result.name).slice(0, 2).toUpperCase()}</span>
-                      <div><strong>{result.name}</strong><small>{result.nseCode || "No NSE code"} · {result.industry}</small></div>
-                    </button>
+                      <div>
+                        {screenerCompanyUrl(result) ? (
+                          <a className="company-name-link" href={screenerCompanyUrl(result) ?? undefined} target="_blank" rel="noreferrer" title={`Open ${result.name} on Screener`}>
+                            <strong>{result.name}</strong>
+                          </a>
+                        ) : <strong>{result.name}</strong>}
+                        <small>{result.nseCode || "No NSE code"} · {result.industry}</small>
+                      </div>
+                    </div>
                     <span className="stream">{result.isFinancial ? "Financial" : "Non-financial"}</span>
                     <span className="metric-pair"><b>{formatMetric(result.metrics.roe)}</b><small>{formatMetric(result.metrics.roce)}</small></span>
                     <span className="metric-pair"><b>{formatMetric(result.metrics.profit3)}</b><small>{formatMetric(result.metrics.sales3)}</small></span>
                     <span className={`outcome ${result.gateStatus} ${result.decision}`}>
                       <i /> {resultLabel(result)}
                     </span>
-                    <button className="inspect-button" onClick={() => setSelected(result)} aria-label={`Inspect ${result.name}`}>→</button>
+                    <button className="inspect-button" onClick={() => setSelectedId(result.id)} aria-label={`Inspect ${result.name}`}>→</button>
                   </article>
                 ))}
                 {!visibleResults.length && (
@@ -399,10 +690,48 @@ export default function Home() {
                   </div>
                 )}
               </div>
+              {visibleResults.length > 0 && (
+                <div className="pagination">
+                  <span>
+                    Showing {((activePage - 1) * PAGE_SIZE + 1).toLocaleString("en-IN")}–
+                    {Math.min(activePage * PAGE_SIZE, visibleResults.length).toLocaleString("en-IN")} of{" "}
+                    {visibleResults.length.toLocaleString("en-IN")}
+                  </span>
+                  <div>
+                    <button
+                      disabled={activePage === 1}
+                      onClick={() => setPage((current) => Math.max(1, current - 1))}
+                    >
+                      Previous
+                    </button>
+                    <b>{activePage} / {pageCount}</b>
+                    <button
+                      disabled={activePage === pageCount}
+                      onClick={() => setPage((current) => Math.min(pageCount, current + 1))}
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
               <p className="research-note">This is a research workflow, not investment advice. Screener data can contain errors; verify company filings before acting.</p>
             </>
           )}
         </section>
+      )}
+
+      {view === "compare" && (
+        <PeerComparison
+          run={displayedRun}
+          onInspect={(stockId) => setSelectedId(stockId)}
+        />
+      )}
+
+      {view === "rankings" && (
+        <RankingLab
+          run={displayedRun}
+          onInspect={(stockId) => setSelectedId(stockId)}
+        />
       )}
 
       {view === "rules" && (
@@ -423,16 +752,21 @@ export default function Home() {
               <code>
                 Pledged percentage = 0{"\n"}
                 AND Return on equity &gt; 8{"\n"}
-                AND Average ROE 3Years &gt; 8{"\n"}
-                AND Average ROE 5Years &gt; 8{"\n"}
+                AND Average return on equity 3Years &gt; 8{"\n"}
+                AND Average return on equity 5Years &gt; 8{"\n"}
                 AND Return on capital employed &gt; 8{"\n"}
-                AND Average ROCE 3Years &gt; 8{"\n"}
-                AND Average ROCE 5Years &gt; 8{"\n"}
+                AND Average return on capital employed 3Years &gt; 8{"\n"}
+                AND Average return on capital employed 5Years &gt; 8{"\n"}
                 AND Debt to equity &lt;= 0.5{"\n"}
-                AND Net Profit &gt; 100{"\n"}
-                AND Price to earning / Industry PE &lt;= 2
+                AND Net profit &gt; 100{"\n"}
+                AND Price to Earning &lt;= 2 * Industry PE{"\n"}
+                AND Profit growth 3Years &gt; 0{"\n"}
+                AND Profit growth 5Years &gt; 0{"\n"}
+                AND Sales growth 3Years &gt; 0{"\n"}
+                AND Sales growth 5Years &gt; 0{"\n"}
+                AND OPM &gt; 0
               </code>
-              <p>Then require positive 3Y/5Y profit growth, positive 3Y/5Y sales growth, positive OPM, and both exchange codes.</p>
+              <p>CSV checks after export: classify non-financial companies from Industry, then require both NSE and BSE codes.</p>
             </article>
 
             <article className="rule-card">
@@ -466,15 +800,21 @@ export default function Home() {
       )}
 
       {selected && (
-        <div className="drawer-backdrop" role="presentation" onMouseDown={() => setSelected(null)}>
+        <div className="drawer-backdrop" role="presentation" onMouseDown={() => setSelectedId(null)}>
           <aside className="detail-drawer" role="dialog" aria-modal="true" aria-labelledby="company-title" onMouseDown={(event) => event.stopPropagation()}>
             <div className="drawer-top">
               <div>
                 <p className="eyebrow">{selected.isFinancial ? "FINANCIAL STREAM" : "NON-FINANCIAL STREAM"}</p>
-                <h2 id="company-title">{selected.name}</h2>
+                <h2 id="company-title">
+                  {selectedScreenerUrl ? (
+                    <a className="company-name-link" href={selectedScreenerUrl} target="_blank" rel="noreferrer">
+                      {selected.name}
+                    </a>
+                  ) : selected.name}
+                </h2>
                 <span>{selected.nseCode || "No NSE"} · {selected.bseCode || "No BSE"} · {selected.industry}</span>
               </div>
-              <button onClick={() => setSelected(null)} aria-label="Close company review">×</button>
+              <button onClick={() => setSelectedId(null)} aria-label="Close company review">×</button>
             </div>
 
             <div className={`decision-banner ${selected.gateStatus} ${selected.decision}`}>
@@ -512,6 +852,7 @@ export default function Home() {
 
             {selected.gateStatus === "review" && (
               <ReviewDecision
+                key={selected.id}
                 result={selected}
                 onSave={(decision, notes) => void updateDecision(selected.id, decision, notes)}
               />
@@ -548,8 +889,6 @@ function ReviewDecision({
 }) {
   const [notes, setNotes] = useState(result.notes);
 
-  useEffect(() => setNotes(result.notes), [result.id, result.notes]);
-
   return (
     <section className="decision-section">
       <label htmlFor="review-notes">Peer-review notes</label>
@@ -563,6 +902,11 @@ function ReviewDecision({
         <button className="decline-button" onClick={() => onSave("rejected", notes)}>Decline</button>
         <button className="approve-button" onClick={() => onSave("approved", notes)}>Approve for watchlist</button>
       </div>
+      {result.decision !== "pending" && (
+        <button className="reset-decision-button" onClick={() => onSave("pending", notes)}>
+          Return to peer review
+        </button>
+      )}
     </section>
   );
 }
