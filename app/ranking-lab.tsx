@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   screenerCompanyUrl,
   type ScreeningResult,
@@ -364,6 +364,8 @@ export function RankingLab({
   const [progress, setProgress] = useState({ loaded: 0, total: 0 });
   const [rankings, setRankings] = useState<Record<Horizon, RankedStock[]> | null>(null);
   const [paperCandidate, setPaperCandidate] = useState<PaperTradeCandidate | null>(null);
+  const [jumpTarget, setJumpTarget] = useState<{ stockId: string; horizon: Horizon } | null>(null);
+  const [highlightedStockId, setHighlightedStockId] = useState<string | null>(null);
   const candidates = useMemo(() => preselectCandidates(run?.results ?? []), [run]);
   const commonStocks = useMemo(() => {
     if (!rankings) return [];
@@ -392,6 +394,31 @@ export function RankingLab({
     () => new Map(commonStocks.map((stock) => [stock.result.id, stock.horizons])),
     [commonStocks],
   );
+
+  useEffect(() => {
+    if (!jumpTarget || jumpTarget.horizon !== activeHorizon) return;
+    let clearHighlight: number | undefined;
+    const frame = window.requestAnimationFrame(() => {
+      const row = document.getElementById(`ranking-row-${jumpTarget.horizon}-${jumpTarget.stockId}`);
+      if (!row) return;
+      setHighlightedStockId(jumpTarget.stockId);
+      row.scrollIntoView({ behavior: "smooth", block: "center" });
+      clearHighlight = window.setTimeout(() => {
+        setHighlightedStockId(null);
+        setJumpTarget(null);
+      }, 2200);
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      if (clearHighlight != null) window.clearTimeout(clearHighlight);
+    };
+  }, [activeHorizon, jumpTarget]);
+
+  function jumpToRank(stockId: string, horizon: Horizon) {
+    setHighlightedStockId(null);
+    setActiveHorizon(horizon);
+    setJumpTarget({ stockId, horizon });
+  }
 
   function saveToken(value: string) {
     setAccessToken(value);
@@ -541,7 +568,7 @@ export function RankingLab({
       {rankings && (
         <section className="common-stocks-panel">
           <div className="common-stocks-heading">
-            <div><p className="eyebrow">CROSS-HORIZON CONVICTION</p><h2>Common across horizons</h2><p>These companies appear in at least two independently weighted ranking lists.</p></div>
+            <div><p className="eyebrow">CROSS-HORIZON CONVICTION</p><h2>Common across horizons</h2><p>Tap a horizon rank to jump directly to that stock and its simulation action.</p></div>
             <strong>{commonStocks.length}</strong>
           </div>
           {commonStocks.length ? (
@@ -553,7 +580,7 @@ export function RankingLab({
                     <span>{stock.horizons.length} horizons</span>
                     <h3>{url ? <a href={url} target="_blank" rel="noreferrer">{stock.result.name}</a> : stock.result.name}</h3>
                     <small>{stock.result.nseCode || stock.result.bseCode} · {stock.result.industry}</small>
-                    <div>{stock.horizons.map((item) => <b key={item.horizon}>{item.horizon.toUpperCase()} <i>#{item.rank}</i> <em>{item.score.toFixed(1)}</em></b>)}</div>
+                    <div>{stock.horizons.map((item) => <button type="button" onClick={() => jumpToRank(stock.result.id, item.horizon)} aria-label={`Open ${stock.result.name} at rank ${item.rank} in ${HORIZONS[item.horizon].label}`} key={item.horizon}>{item.horizon.toUpperCase()} <i>#{item.rank}</i> <em>{item.score.toFixed(1)}</em></button>)}</div>
                   </article>
                 );
               })}
@@ -581,7 +608,7 @@ export function RankingLab({
                 const tvChartUrl = upstoxTvChartUrl(stock.result);
                 const commonHorizons = commonById.get(stock.result.id) ?? [];
                 return (
-                  <tr className={commonHorizons.length > 1 ? "common-stock-row" : ""} key={stock.result.id}>
+                  <tr id={`ranking-row-${activeHorizon}-${stock.result.id}`} className={[commonHorizons.length > 1 ? "common-stock-row" : "", highlightedStockId === stock.result.id ? "rank-jump-highlight" : ""].filter(Boolean).join(" ")} key={stock.result.id}>
                     <td className="ranking-position" data-label="Rank">{String(index + 1).padStart(2, "0")}</td>
                     <td className="ranking-company" data-label="Company">
                       {screenerUrl ? (
