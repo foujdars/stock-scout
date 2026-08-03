@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Stock Scout</string>
+    <string name="live_url">https://stock-scout-blue.vercel.app/</string>
+    <string name="browser_title">Stock research</string>
+    <string name="back">Back</string>
+    <string name="close">Close</string>
+</resources>
