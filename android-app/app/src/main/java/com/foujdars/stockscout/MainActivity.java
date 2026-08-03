@@ -79,15 +79,9 @@ public class MainActivity extends Activity {
                 try {
                     Intent chooser = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                     chooser.addCategory(Intent.CATEGORY_OPENABLE);
+                    // Storage and Drive providers disagree on the MIME type for CSV files.
+                    // Keep the native picker broad; the website validates the .csv filename.
                     chooser.setType("*/*");
-                    chooser.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {
-                        "text/csv",
-                        "text/comma-separated-values",
-                        "application/csv",
-                        "application/vnd.ms-excel",
-                        "text/plain",
-                        "application/octet-stream"
-                    });
                     chooser.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false);
                     startActivityForResult(chooser, FILE_CHOOSER_REQUEST);
                     return true;
