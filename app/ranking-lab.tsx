@@ -6,6 +6,10 @@ import {
   type ScreeningResult,
   type ScreeningRunPayload,
 } from "../lib/screener";
+import {
+  PaperTradingTracker,
+  type PaperTradeCandidate,
+} from "./paper-trading";
 
 type Horizon = "1m" | "3m" | "6m" | "12m";
 
@@ -349,7 +353,35 @@ export function RankingLab({
   const [message, setMessage] = useState("");
   const [progress, setProgress] = useState({ loaded: 0, total: 0 });
   const [rankings, setRankings] = useState<Record<Horizon, RankedStock[]> | null>(null);
+  const [paperCandidate, setPaperCandidate] = useState<PaperTradeCandidate | null>(null);
   const candidates = useMemo(() => preselectCandidates(run?.results ?? []), [run]);
+  const commonStocks = useMemo(() => {
+    if (!rankings) return [];
+    const appearances = new Map<string, {
+      result: ScreeningResult;
+      horizons: Array<{ horizon: Horizon; rank: number; score: number }>;
+    }>();
+    for (const horizon of Object.keys(HORIZONS) as Horizon[]) {
+      rankings[horizon].forEach((stock, index) => {
+        const current = appearances.get(stock.result.id) ?? {
+          result: stock.result,
+          horizons: [],
+        };
+        current.horizons.push({ horizon, rank: index + 1, score: stock.score });
+        appearances.set(stock.result.id, current);
+      });
+    }
+    return Array.from(appearances.values())
+      .filter((stock) => stock.horizons.length > 1)
+      .sort((left, right) =>
+        right.horizons.length - left.horizons.length ||
+        average(right.horizons.map((item) => item.score)) - average(left.horizons.map((item) => item.score)),
+      );
+  }, [rankings]);
+  const commonById = useMemo(
+    () => new Map(commonStocks.map((stock) => [stock.result.id, stock.horizons])),
+    [commonStocks],
+  );
 
   function saveToken(value: string) {
     setAccessToken(value);
@@ -467,6 +499,30 @@ export function RankingLab({
         <div><b>12M</b><span>60% fundamentals / 30% momentum and trend / 10% risk</span></div>
       </div>
 
+      {rankings && (
+        <section className="common-stocks-panel">
+          <div className="common-stocks-heading">
+            <div><p className="eyebrow">CROSS-HORIZON CONVICTION</p><h2>Common across horizons</h2><p>These companies appear in at least two independently weighted ranking lists.</p></div>
+            <strong>{commonStocks.length}</strong>
+          </div>
+          {commonStocks.length ? (
+            <div className="common-stocks-grid">
+              {commonStocks.map((stock) => {
+                const url = screenerCompanyUrl(stock.result);
+                return (
+                  <article key={stock.result.id}>
+                    <span>{stock.horizons.length} horizons</span>
+                    <h3>{url ? <a href={url} target="_blank" rel="noreferrer">{stock.result.name}</a> : stock.result.name}</h3>
+                    <small>{stock.result.nseCode || stock.result.bseCode} · {stock.result.industry}</small>
+                    <div>{stock.horizons.map((item) => <b key={item.horizon}>{item.horizon.toUpperCase()} <i>#{item.rank}</i> <em>{item.score.toFixed(1)}</em></b>)}</div>
+                  </article>
+                );
+              })}
+            </div>
+          ) : <div className="common-stocks-empty">No company currently appears in more than one horizon.</div>}
+        </section>
+      )}
+
       <div className="ranking-tabs" role="tablist" aria-label="Ranking horizon">
         {(Object.keys(HORIZONS) as Horizon[]).map((horizon) => (
           <button role="tab" aria-selected={activeHorizon === horizon} className={activeHorizon === horizon ? "active" : ""} onClick={() => setActiveHorizon(horizon)} key={horizon}>
@@ -479,13 +535,14 @@ export function RankingLab({
       {rankings ? (
         <div className="ranking-table-wrap">
           <table className="ranking-table">
-            <thead><tr><th>Rank</th><th>Company</th><th>Score</th><th>Entry reference</th><th>Risk stop</th><th>{HORIZONS[activeHorizon].label} momentum</th><th>Fundamentals</th><th>ATR risk</th><th>Industry</th><th>Review</th></tr></thead>
+            <thead><tr><th>Rank</th><th>Company</th><th>Score</th><th>Entry reference</th><th>Risk stop</th><th>{HORIZONS[activeHorizon].label} momentum</th><th>Fundamentals</th><th>ATR risk</th><th>Industry</th><th>Actions</th></tr></thead>
             <tbody>
               {activeRanking.map((stock, index) => {
                 const screenerUrl = screenerCompanyUrl(stock.result);
                 const tvChartUrl = upstoxTvChartUrl(stock.result);
+                const commonHorizons = commonById.get(stock.result.id) ?? [];
                 return (
-                  <tr key={stock.result.id}>
+                  <tr className={commonHorizons.length > 1 ? "common-stock-row" : ""} key={stock.result.id}>
                     <td className="ranking-position">{String(index + 1).padStart(2, "0")}</td>
                     <td className="ranking-company">
                       {screenerUrl ? (
@@ -494,6 +551,7 @@ export function RankingLab({
                         </a>
                       ) : <strong>{stock.result.name}</strong>}
                       <small>{stock.result.nseCode || stock.result.bseCode}</small>
+                      {commonHorizons.length > 1 && <span className="common-stock-badge">Common · {commonHorizons.map((item) => item.horizon.toUpperCase()).join(" · ")}</span>}
                       {tvChartUrl && <a className="ranking-tv-link" href={tvChartUrl} target="_blank" rel="noreferrer">TV chart ↗</a>}
                     </td>
                     <td><strong className="ranking-score">{stock.score.toFixed(1)}</strong><small>/ 100</small></td>
@@ -503,7 +561,7 @@ export function RankingLab({
                     <td><b>{stock.fundamentals.total.toFixed(1)}</b><small>Q {stock.fundamentals.quality.toFixed(0)} / G {stock.fundamentals.growth.toFixed(0)} / V {stock.fundamentals.valuation.toFixed(0)}</small></td>
                     <td><b>{stock.atrPercent.toFixed(2)}%</b><small>2.5 ATR fits inside 10%</small></td>
                     <td><span>{stock.result.industry}</span></td>
-                    <td><button onClick={() => onInspect(stock.result.id)}>Inspect →</button></td>
+                    <td className="ranking-actions"><button onClick={() => setPaperCandidate({ stockId: stock.result.id, name: stock.result.name, isin: stock.result.isin, nseCode: stock.result.nseCode, bseCode: stock.result.bseCode, industry: stock.result.industry, instrumentKey: instrumentKey(stock.result), horizon: activeHorizon, rankingScore: stock.score, entryPrice: stock.entry, suggestedStop: stock.stop })}>Simulate buy</button><button onClick={() => onInspect(stock.result.id)}>Inspect →</button></td>
                   </tr>
                 );
               })}
@@ -514,6 +572,12 @@ export function RankingLab({
       ) : (
         <div className="ranking-empty"><strong>Rankings have not been generated</strong><p>Enter the saved Upstox token and run the analysis. No stock is recommended from CSV fundamentals alone.</p></div>
       )}
+
+      <PaperTradingTracker
+        accessToken={accessToken}
+        candidate={paperCandidate}
+        onCloseCandidate={() => setPaperCandidate(null)}
+      />
 
       <p className="research-note">Rankings are a research shortlist, not a promise of return. Entry uses the latest Upstox close; verify the live price before acting. A stop can gap below its intended level.</p>
     </section>

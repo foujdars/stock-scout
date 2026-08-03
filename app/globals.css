@@ -1011,9 +1011,87 @@ textarea:focus-visible {
 .ranking-company a:not(.company-name-link) { display: inline-flex; margin: 7px 4px 0 0; padding: 4px 6px; border: 1px solid var(--forest); color: var(--forest); font: 700 8px var(--font-geist-mono), monospace; text-decoration: none; }
 .ranking-score { color: var(--green); font-size: 19px !important; }
 .ranking-table td > button { min-height: 31px; padding: 0 9px; border: 1px solid var(--forest); background: var(--forest); color: var(--lime); cursor: pointer; font-size: 8px; font-weight: 720; }
+.ranking-table tr.common-stock-row td { background: #f1f8dc; }
+.ranking-table tr.common-stock-row td:first-child { box-shadow: inset 4px 0 var(--lime); }
+.ranking-company .common-stock-badge { display: block; width: max-content; max-width: 170px; margin-top: 6px; padding: 4px 6px; background: var(--lime); color: var(--forest); font: 750 7px var(--font-geist-mono), monospace; line-height: 1.35; text-transform: uppercase; }
+.ranking-actions { min-width: 105px !important; }
+.ranking-actions button { width: 100%; margin-bottom: 5px; }
+.ranking-actions button:last-child { margin-bottom: 0; border-color: var(--line); background: transparent; color: var(--ink); }
 .ranking-empty { min-height: 240px; display: grid; place-content: center; margin-top: 10px; border: 1px dashed #aeb4ac; text-align: center; }
 .ranking-empty strong { font: 500 24px Georgia, serif; }
 .ranking-empty p { max-width: 520px; color: var(--muted); font-size: 10px; line-height: 1.55; }
+
+.common-stocks-panel { margin-top: 24px; border-top: 3px solid var(--ink); background: #e8e8dd; }
+.common-stocks-heading { display: flex; justify-content: space-between; gap: 20px; align-items: center; padding: 20px; }
+.common-stocks-heading h2 { margin: 4px 0 5px; font: 500 27px Georgia, serif; }
+.common-stocks-heading p:not(.eyebrow) { margin: 0; color: var(--muted); font-size: 10px; }
+.common-stocks-heading > strong { color: var(--forest); font: 500 42px Georgia, serif; }
+.common-stocks-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid #c8cbc0; border-left: 1px solid #c8cbc0; }
+.common-stocks-grid article { min-height: 132px; padding: 15px; border-right: 1px solid #c8cbc0; border-bottom: 1px solid #c8cbc0; background: rgba(255,255,255,.34); }
+.common-stocks-grid article > span { color: var(--green); font: 750 7px var(--font-geist-mono), monospace; letter-spacing: .08em; text-transform: uppercase; }
+.common-stocks-grid h3 { margin: 8px 0 4px; font-size: 11px; }
+.common-stocks-grid h3 a { color: inherit; text-underline-offset: 3px; }
+.common-stocks-grid article > small { display: block; min-height: 28px; color: var(--muted); font-size: 8px; line-height: 1.45; }
+.common-stocks-grid article > div { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+.common-stocks-grid b { display: inline-flex; gap: 5px; align-items: center; padding: 5px 6px; background: var(--forest); color: #fff; font: 700 7px var(--font-geist-mono), monospace; }
+.common-stocks-grid b i { color: var(--lime); font-style: normal; }
+.common-stocks-grid b em { color: #9fb0ac; font-style: normal; }
+.common-stocks-empty { padding: 22px; border-top: 1px solid #c8cbc0; color: var(--muted); font-size: 10px; }
+
+.paper-tracker { margin-top: 38px; border-top: 4px solid var(--forest); }
+.paper-tracker-heading { display: flex; justify-content: space-between; gap: 24px; align-items: center; padding: 22px 2px; }
+.paper-tracker-heading h2 { margin: 4px 0 6px; font: 500 29px Georgia, serif; }
+.paper-tracker-heading p:not(.eyebrow) { max-width: 650px; margin: 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
+.paper-tracker-actions { display: flex; gap: 8px; }
+.paper-tracker-actions button { min-height: 38px; padding: 0 12px; border: 1px solid var(--forest); background: var(--forest); color: var(--lime); cursor: pointer; font-size: 9px; font-weight: 740; }
+.paper-tracker-actions button:last-child { background: transparent; color: var(--forest); }
+.paper-tracker-actions button:disabled { cursor: default; opacity: .42; }
+.paper-summary { display: grid; grid-template-columns: repeat(6, 1fr); border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+.paper-summary > div { min-height: 80px; display: grid; align-content: center; gap: 7px; padding: 12px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: rgba(255,255,255,.38); }
+.paper-summary span { color: var(--muted); font-size: 7px; text-transform: uppercase; }
+.paper-summary strong { color: var(--forest); font: 500 19px Georgia, serif; }
+.paper-message { margin: 10px 0; padding: 11px 13px; border-left: 4px solid var(--green); background: #e6efe9; color: #335548; font-size: 9px; }
+.paper-message.loading { border-left-color: var(--amber); background: #fff3d8; color: #6e561f; }
+.paper-message.error { border-left-color: var(--red); background: #f4e0e1; color: #74363b; }
+.paper-table-wrap { overflow-x: auto; border: 1px solid var(--line); background: rgba(255,255,255,.4); }
+.paper-table { width: 100%; min-width: 1050px; border-collapse: collapse; }
+.paper-table th { height: 44px; padding: 0 11px; border-bottom: 1px solid var(--line); background: #e7e7dc; color: #68716e; font: 700 8px var(--font-geist-mono), monospace; letter-spacing: .07em; text-align: left; text-transform: uppercase; }
+.paper-table td { min-width: 135px; height: 92px; padding: 11px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); vertical-align: middle; }
+.paper-table td:first-child { min-width: 210px; }
+.paper-table tr:last-child td { border-bottom: 0; }
+.paper-table td:last-child { border-right: 0; }
+.paper-table td > strong, .paper-table td > b { display: block; font: 650 10px/1.45 var(--font-geist-mono), monospace; }
+.paper-table td > a { color: inherit; text-underline-offset: 3px; }
+.paper-table td > a strong { font-size: 10px; }
+.paper-table td > small { display: block; margin: 3px 0 6px; color: var(--muted); font-size: 8px; line-height: 1.4; }
+.paper-table td > button { min-height: 31px; padding: 0 9px; border: 1px solid var(--forest); background: var(--forest); color: var(--lime); cursor: pointer; font-size: 8px; font-weight: 720; }
+.paper-status { display: inline-flex; padding: 5px 7px; background: #e5e9e4; color: var(--muted); font: 750 7px var(--font-geist-mono), monospace; text-transform: uppercase; }
+.paper-status.target-hit { background: #dcebdc; color: #25653a; }
+.paper-status.stop-hit { background: #f2d9d7; color: var(--red); }
+.paper-status.ambiguous { background: #fff0c9; color: #7a5711; }
+.paper-status.closed { background: #dde4e2; color: #425752; }
+.paper-empty { min-height: 180px; display: grid; place-content: center; border: 1px dashed #aeb4ac; text-align: center; }
+.paper-empty strong { font: 500 22px Georgia, serif; }
+.paper-empty p { max-width: 520px; color: var(--muted); font-size: 9px; }
+.paper-disclaimer { margin: 11px 0 0; color: var(--muted); font-size: 8px; line-height: 1.5; }
+
+.paper-modal-backdrop { position: fixed; z-index: 60; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(6,15,14,.72); backdrop-filter: blur(6px); }
+.paper-modal { width: min(680px, 100%); max-height: calc(100vh - 40px); overflow-y: auto; padding: 24px; border: 1px solid #4b625e; background: var(--forest); color: #fff; box-shadow: 0 30px 100px rgba(0,0,0,.4); }
+.paper-modal-heading { display: flex; justify-content: space-between; gap: 20px; }
+.paper-modal-heading h2 { margin: 4px 0; font: 500 28px Georgia, serif; }
+.paper-modal-heading span { color: #9fb0ac; font-size: 9px; }
+.paper-modal-heading > button { width: 34px; height: 34px; border: 1px solid #536763; background: transparent; color: #fff; cursor: pointer; font-size: 18px; }
+.paper-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 22px; }
+.paper-form-grid label { display: grid; gap: 7px; }
+.paper-form-grid label > span { color: #b5c3bf; font: 8px var(--font-geist-mono), monospace; text-transform: uppercase; }
+.paper-form-grid input { height: 42px; padding: 0 11px; border: 1px solid #536763; outline: 0; background: #203633; color: #fff; }
+.paper-form-grid input:focus { border-color: var(--lime); }
+.paper-form-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; margin-top: 14px; background: #405450; }
+.paper-form-summary span { display: grid; gap: 5px; padding: 12px; background: #203633; color: #9fb0ac; font-size: 8px; }
+.paper-form-summary b { color: #fff; font: 650 11px var(--font-geist-mono), monospace; }
+.paper-form-note { margin: 12px 0; color: #9fb0ac; font-size: 9px; line-height: 1.5; }
+.paper-form-error { margin: 10px 0; padding: 10px; border-left: 4px solid #ed8b91; background: #402829; color: #ffd9dc; font-size: 9px; }
+.paper-confirm { width: 100%; min-height: 46px; border: 1px solid var(--lime); background: var(--lime); color: var(--forest); cursor: pointer; font-size: 10px; font-weight: 780; }
 
 .company-rater-page { padding-bottom: 72px; }
 .rater-heading { align-items: end; }
@@ -1120,6 +1198,8 @@ textarea:focus-visible {
   .upstox-connect > a { grid-column: 2; }
   .chart-panel-heading { flex-direction: column; }
   .industry-overview-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .common-stocks-grid { grid-template-columns: 1fr 1fr; }
+  .paper-summary { grid-template-columns: repeat(3, 1fr); }
   .rater-grid { grid-template-columns: 1fr; }
   .rater-input-panel > textarea { min-height: 420px; }
 }
@@ -1164,6 +1244,14 @@ textarea:focus-visible {
   .ranking-summary { justify-items: start; }
   .ranking-controls { grid-template-columns: 1fr; }
   .ranking-method, .ranking-tabs { grid-template-columns: 1fr 1fr; }
+  .common-stocks-heading, .paper-tracker-heading { align-items: flex-start; flex-direction: column; }
+  .common-stocks-grid { grid-template-columns: 1fr; }
+  .paper-tracker-actions { width: 100%; }
+  .paper-tracker-actions button { flex: 1; }
+  .paper-summary { grid-template-columns: 1fr 1fr; }
+  .paper-form-grid, .paper-form-summary { grid-template-columns: 1fr; }
+  .paper-modal-backdrop { padding: 10px; }
+  .paper-modal { max-height: calc(100vh - 20px); padding: 17px; }
   .rulebook { padding: 48px 22px; }
   .rule-card { padding: 23px; }
   .column-list { grid-template-columns: 1fr; }
