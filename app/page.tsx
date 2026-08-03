@@ -101,10 +101,13 @@ export default function Home() {
   const [hideFinancial, setHideFinancial] = useState(true);
 
   useEffect(() => {
+    const requestedView = new URLSearchParams(window.location.search).get("view");
+    const validRequestedView = requestedView === "rankings" ? "rankings" : null;
     const isLocal =
       process.env.NEXT_PUBLIC_STORAGE_MODE === "local" ||
       ["localhost", "127.0.0.1", "::1"].includes(window.location.hostname);
     queueMicrotask(() => setStorageMode(isLocal ? "local" : "cloud"));
+    if (validRequestedView) queueMicrotask(() => setView(validRequestedView));
 
     if (isLocal) {
       void requestPersistentLocalStorage().catch(() => {
@@ -114,7 +117,7 @@ export default function Home() {
         .then((savedRun) => {
           if (savedRun) {
             setRun(savedRun);
-            setView("review");
+            setView(validRequestedView ?? "review");
             setSaveState("saved");
           }
         })
@@ -132,7 +135,7 @@ export default function Home() {
       .then((data: { run: ScreeningRunPayload | null }) => {
         if (data.run) {
           setRun(data.run);
-          setView("review");
+          setView(validRequestedView ?? "review");
           setSaveState("saved");
         }
       })

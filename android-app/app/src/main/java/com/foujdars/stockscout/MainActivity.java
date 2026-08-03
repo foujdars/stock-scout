@@ -19,6 +19,7 @@ import android.webkit.WebViewClient;
 public class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQUEST = 4001;
     private static final String APP_HOST = "stock-scout-blue.vercel.app";
+    static final String EXTRA_OPEN_PAPER_TRACKER = "open_paper_tracker";
 
     private WebView webView;
     private ValueCallback<Uri[]> fileChooserCallback;
@@ -36,11 +37,24 @@ public class MainActivity extends Activity {
         setContentView(webView);
         configureWebView();
 
-        if (savedInstanceState == null) {
+        if (getIntent().getBooleanExtra(EXTRA_OPEN_PAPER_TRACKER, false)) {
+            openPaperTracker();
+        } else if (savedInstanceState == null) {
             webView.loadUrl(getString(R.string.live_url));
         } else {
             webView.restoreState(savedInstanceState);
         }
+    }
+
+    private void openPaperTracker() {
+        webView.loadUrl(getString(R.string.live_url) + "?view=rankings#paper-tracker");
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent.getBooleanExtra(EXTRA_OPEN_PAPER_TRACKER, false)) openPaperTracker();
     }
 
     private void configureWebView() {
@@ -111,6 +125,10 @@ public class MainActivity extends Activity {
         });
 
         WebViewDownloads.attach(this, webView, true);
+        webView.addJavascriptInterface(
+            new ReviewNotificationBridge(this),
+            "StockScoutNotifications"
+        );
     }
 
     private boolean routeUrl(Uri uri) {

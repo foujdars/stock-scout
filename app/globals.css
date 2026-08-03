@@ -1080,6 +1080,7 @@ textarea:focus-visible {
 .paper-table td > a { color: inherit; text-underline-offset: 3px; }
 .paper-table td > a strong { font-size: 10px; }
 .paper-table td > small { display: block; margin: 3px 0 6px; color: var(--muted); font-size: 8px; line-height: 1.4; }
+.paper-table .paper-review-date { width: fit-content; margin-top: 7px; padding: 4px 6px; background: #e2e8cf; color: var(--forest); font-weight: 720; }
 .paper-table td > button { min-height: 31px; padding: 0 9px; border: 1px solid var(--forest); background: var(--forest); color: var(--lime); cursor: pointer; font-size: 8px; font-weight: 720; }
 .paper-status { display: inline-flex; padding: 5px 7px; background: #e5e9e4; color: var(--muted); font: 750 7px var(--font-geist-mono), monospace; text-transform: uppercase; }
 .paper-status.target-hit { background: #dcebdc; color: #25653a; }

@@ -1,8 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 type Horizon = "1m" | "3m" | "6m" | "12m";
+
+declare global {
+  interface Window {
+    StockScoutNotifications?: {
+      scheduleReview: (id: string, title: string, body: string, atMillis: number) => void;
+      cancelReview: (id: string) => void;
+      requestPermission: () => void;
+    };
+  }
+}
 
 type Candle = {
   timestamp: string;
@@ -53,11 +63,28 @@ export type PaperTradeCandidate = {
 };
 
 const STORAGE_KEY = "signalist-paper-trades-v1";
+const HORIZON_MONTHS: Record<Horizon, number> = { "1m": 1, "3m": 3, "6m": 6, "12m": 12 };
+const HORIZON_LABELS: Record<Horizon, string> = { "1m": "1-month", "3m": "3-month", "6m": "6-month", "12m": "12-month" };
 
 function today() {
   const now = new Date();
   const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
   return local.toISOString().slice(0, 10);
+}
+
+function reviewDate(openedAt: string, horizon: Horizon) {
+  const [year, month, day] = openedAt.split("-").map(Number);
+  const targetIndex = month - 1 + HORIZON_MONTHS[horizon];
+  const targetYear = year + Math.floor(targetIndex / 12);
+  const targetMonth = ((targetIndex % 12) + 12) % 12;
+  const lastDay = new Date(targetYear, targetMonth + 1, 0).getDate();
+  const date = new Date(targetYear, targetMonth, Math.min(day, lastDay), 9, 0, 0, 0);
+  const localMonth = String(date.getMonth() + 1).padStart(2, "0");
+  const localDay = String(date.getDate()).padStart(2, "0");
+  return {
+    date: `${date.getFullYear()}-${localMonth}-${localDay}`,
+    timestamp: date.getTime(),
+  };
 }
 
 function money(value: number) {
@@ -128,16 +155,45 @@ export function PaperTradingTracker({
   const [formError, setFormError] = useState("");
   const [trackerState, setTrackerState] = useState<"idle" | "loading" | "error">("idle");
   const [trackerMessage, setTrackerMessage] = useState("");
+  const reminderTimers = useRef<Map<string, number>>(new Map());
+  const notificationRefreshStarted = useRef(false);
 
   useEffect(() => {
     try {
       const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "[]") as unknown;
-      if (Array.isArray(saved)) setTrades(saved.filter(validStoredTrade));
+      if (Array.isArray(saved)) {
+        const storedTrades = saved.filter(validStoredTrade);
+        setTrades(storedTrades);
+        syncReviewReminders(storedTrades);
+      }
     } catch {
       setTrackerMessage("Saved paper trades could not be read in this browser.");
       setTrackerState("error");
     }
   }, []);
+
+  useEffect(() => () => {
+    reminderTimers.current.forEach((timer) => window.clearTimeout(timer));
+    reminderTimers.current.clear();
+  }, []);
+
+  useEffect(() => {
+    if (window.location.hash !== "#paper-tracker") return;
+    window.requestAnimationFrame(() => {
+      document.getElementById("paper-tracker")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }, []);
+
+  useEffect(() => {
+    if (
+      window.location.hash !== "#paper-tracker" ||
+      notificationRefreshStarted.current ||
+      !trades.some((trade) => trade.status === "open") ||
+      !accessToken.trim()
+    ) return;
+    notificationRefreshStarted.current = true;
+    void refreshTrades();
+  }, [accessToken, trades.length]);
 
   useEffect(() => {
     if (!candidate) return;
@@ -162,8 +218,94 @@ export function PaperTradingTracker({
     };
   }, [trades]);
 
+  function reminderId(tradeId: string) {
+    return `paper-review-${tradeId}`;
+  }
+
+  function clearBrowserReminder(tradeId: string) {
+    const timer = reminderTimers.current.get(tradeId);
+    if (timer != null) window.clearTimeout(timer);
+    reminderTimers.current.delete(tradeId);
+  }
+
+  function armBrowserReminder(trade: PaperTrade) {
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    clearBrowserReminder(trade.id);
+    const due = reviewDate(trade.openedAt, trade.horizon).timestamp;
+    if (due <= Date.now()) return;
+
+    const checkDue = () => {
+      const remaining = due - Date.now();
+      if (remaining <= 0) {
+        new Notification(`Review ${trade.nseCode || trade.bseCode || trade.name}`, {
+          body: `${HORIZON_LABELS[trade.horizon]} simulation has reached its review date. Open Stock Scout and refresh the result.`,
+        });
+        reminderTimers.current.delete(trade.id);
+        return;
+      }
+      const timer = window.setTimeout(checkDue, Math.min(remaining, 6 * 60 * 60 * 1000));
+      reminderTimers.current.set(trade.id, timer);
+    };
+    checkDue();
+  }
+
+  function scheduleReviewReminder(trade: PaperTrade) {
+    const due = reviewDate(trade.openedAt, trade.horizon);
+    if (due.timestamp <= Date.now()) return;
+    const symbol = trade.nseCode || trade.bseCode || trade.name;
+    window.StockScoutNotifications?.scheduleReview(
+      reminderId(trade.id),
+      `Review ${symbol}`,
+      `${HORIZON_LABELS[trade.horizon]} simulation has reached its review date. Open Stock Scout and refresh the result.`,
+      due.timestamp,
+    );
+    armBrowserReminder(trade);
+  }
+
+  function cancelReviewReminder(tradeId: string) {
+    clearBrowserReminder(tradeId);
+    window.StockScoutNotifications?.cancelReview(reminderId(tradeId));
+  }
+
+  function syncReviewReminders(next: PaperTrade[]) {
+    const openIds = new Set(next.filter((trade) => trade.status === "open").map((trade) => trade.id));
+    reminderTimers.current.forEach((_timer, tradeId) => {
+      if (!openIds.has(tradeId)) clearBrowserReminder(tradeId);
+    });
+    next.forEach((trade) => {
+      if (trade.status === "open") scheduleReviewReminder(trade);
+      else cancelReviewReminder(trade.id);
+    });
+  }
+
+  async function enableReminders() {
+    const openTrades = trades.filter((trade) => trade.status === "open");
+    if (!openTrades.length) {
+      setTrackerMessage("Add an open simulation before enabling a horizon reminder.");
+      return;
+    }
+    if (window.StockScoutNotifications) {
+      window.StockScoutNotifications.requestPermission();
+      openTrades.forEach(scheduleReviewReminder);
+      setTrackerMessage("Android reminders are scheduled for each open simulation's horizon date.");
+      return;
+    }
+    if (!("Notification" in window)) {
+      setTrackerMessage("This browser does not support notifications. Review dates remain visible in the tracker.");
+      return;
+    }
+    const permission = await Notification.requestPermission();
+    if (permission === "granted") {
+      openTrades.forEach(armBrowserReminder);
+      setTrackerMessage("Browser reminders are enabled while Stock Scout remains available in the browser.");
+    } else {
+      setTrackerMessage("Notification permission was not granted. Review dates remain visible in the tracker.");
+    }
+  }
+
   function updateTrades(next: PaperTrade[]) {
     setTrades(next);
+    syncReviewReminders(next);
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
     } catch {
@@ -172,7 +314,7 @@ export function PaperTradingTracker({
     }
   }
 
-  function addTrade() {
+  async function addTrade() {
     if (!candidate) return;
     const parsedEntry = Number(entryPrice);
     const parsedTarget = Number(targetPrice);
@@ -209,8 +351,17 @@ export function PaperTradingTracker({
       outcomePrice: null,
     };
     updateTrades([trade, ...trades]);
+    if (window.StockScoutNotifications) {
+      window.StockScoutNotifications.requestPermission();
+      scheduleReviewReminder(trade);
+    } else if ("Notification" in window && Notification.permission === "default") {
+      const permission = await Notification.requestPermission();
+      if (permission === "granted") armBrowserReminder(trade);
+    } else {
+      armBrowserReminder(trade);
+    }
     setTrackerState("idle");
-    setTrackerMessage(`${trade.name} added as a simulation only. No order was placed.`);
+    setTrackerMessage(`${trade.name} added as a simulation only. Review date: ${reviewDate(trade.openedAt, trade.horizon).date}. No order was placed.`);
     onCloseCandidate();
   }
 
@@ -313,13 +464,13 @@ export function PaperTradingTracker({
       "Simulation ID", "Company", "NSE Code", "BSE Code", "ISIN", "Industry",
       "Horizon", "Ranking Score", "Opened Date", "Entry Price", "Quantity",
       "Paper Investment", "Target Price", "Stop Price", "Last Price", "Status",
-      "Outcome Date", "Outcome Price", "Return %", "Paper P&L", "Last Checked",
+      "Review Due Date", "Outcome Date", "Outcome Price", "Return %", "Paper P&L", "Last Checked",
     ];
     const rows = trades.map((trade) => [
       trade.id, trade.name, trade.nseCode, trade.bseCode, trade.isin, trade.industry,
       trade.horizon, trade.rankingScore.toFixed(2), trade.openedAt, trade.entryPrice,
       trade.quantity, (trade.entryPrice * trade.quantity).toFixed(2), trade.targetPrice,
-      trade.stopPrice, trade.currentPrice, statusLabel(trade.status), trade.outcomeAt,
+      trade.stopPrice, trade.currentPrice, statusLabel(trade.status), reviewDate(trade.openedAt, trade.horizon).date, trade.outcomeAt,
       trade.outcomePrice ?? "", tradeReturn(trade).toFixed(2), tradePnl(trade).toFixed(2),
       trade.lastCheckedAt,
     ]);
@@ -334,7 +485,7 @@ export function PaperTradingTracker({
   }
 
   return (
-    <section className="paper-tracker">
+    <section className="paper-tracker" id="paper-tracker">
       <div className="paper-tracker-heading">
         <div>
           <p className="eyebrow">SIMULATION LEDGER · NO REAL ORDERS</p>
@@ -342,6 +493,7 @@ export function PaperTradingTracker({
           <p>Track your chosen target and maximum 10% stop using Upstox daily candles. Records stay in this browser.</p>
         </div>
         <div className="paper-tracker-actions">
+          <button onClick={() => void enableReminders()} disabled={!trades.some((trade) => trade.status === "open")}>Enable reminders</button>
           <button onClick={() => void refreshTrades()} disabled={trackerState === "loading"}>{trackerState === "loading" ? "Refreshing..." : "Refresh outcomes"}</button>
           <button onClick={exportCsv} disabled={!trades.length}>Export CSV</button>
         </div>
@@ -368,7 +520,7 @@ export function PaperTradingTracker({
                 const pnl = tradePnl(trade);
                 return (
                   <tr key={trade.id}>
-                    <td>{url ? <a href={url} target="_blank" rel="noreferrer"><strong>{trade.name}</strong></a> : <strong>{trade.name}</strong>}<small>{trade.nseCode || trade.bseCode} · {trade.horizon.toUpperCase()} · score {trade.rankingScore.toFixed(1)}</small></td>
+                    <td>{url ? <a href={url} target="_blank" rel="noreferrer"><strong>{trade.name}</strong></a> : <strong>{trade.name}</strong>}<small>{trade.nseCode || trade.bseCode} · {trade.horizon.toUpperCase()} · score {trade.rankingScore.toFixed(1)}</small><small className="paper-review-date">Review due {reviewDate(trade.openedAt, trade.horizon).date}</small></td>
                     <td><b>{trade.quantity} × {money(trade.entryPrice)}</b><small>{trade.openedAt} · {money(trade.entryPrice * trade.quantity)}</small></td>
                     <td><b className="positive">{money(trade.targetPrice)}</b><small>Target</small><b className="negative">{money(trade.stopPrice)}</b><small>Stop</small></td>
                     <td><b>{money(trade.currentPrice)}</b><small>Last tracked close</small><b className={pnl >= 0 ? "positive" : "negative"}>{percent(tradeReturn(trade))} · {money(pnl)}</b></td>
@@ -405,9 +557,9 @@ export function PaperTradingTracker({
               <span>Target return <b>{Number(entryPrice) > 0 ? percent(((Number(targetPrice) / Number(entryPrice)) - 1) * 100) : "—"}</b></span>
               <span>Stop risk <b>{Number(entryPrice) > 0 ? percent(((Number(stopPrice) / Number(entryPrice)) - 1) * 100) : "—"}</b></span>
             </div>
-            <p className="paper-form-note">The default target illustrates a 2:1 reward-to-risk ratio. Edit it to your own desired target before saving.</p>
+            <p className="paper-form-note">The default target illustrates a 2:1 reward-to-risk ratio. A review reminder will be scheduled for {reviewDate(openedAt, candidate.horizon).date}.</p>
             {formError && <div className="paper-form-error">{formError}</div>}
-            <button className="paper-confirm" onClick={addTrade}>Save simulated buy →</button>
+            <button className="paper-confirm" onClick={() => void addTrade()}>Save simulated buy →</button>
           </section>
         </div>
       )}

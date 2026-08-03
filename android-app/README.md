@@ -12,6 +12,7 @@ The website is loaded from Vercel at runtime, so normal website changes appear i
 - The saved Upstox access token remains in the WebView's local browser storage.
 - Website CSV exports are saved under `Downloads/Stock Scout`.
 - Screener company pages and Upstox charts open inside the app with Back and Close controls.
+- Open simulations schedule Android notifications for their 1, 3, 6, or 12-month review dates and restore those reminders after a device restart.
 - HTTP traffic is blocked; the wrapper accepts secure HTTPS pages.
 - The Android Back button follows website history before closing the app.
 
