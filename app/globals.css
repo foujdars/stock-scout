@@ -989,6 +989,12 @@ textarea:focus-visible {
 .ranking-method b { color: var(--green); font: 750 10px var(--font-geist-mono), monospace; }
 .ranking-method span { color: var(--muted); font-size: 9px; line-height: 1.45; }
 
+.ranking-export-bar { min-height: 70px; display: flex; justify-content: space-between; gap: 20px; align-items: center; margin-top: 10px; padding: 13px 16px; border: 1px solid var(--line); border-left: 4px solid var(--green); background: rgba(255,255,255,.48); }
+.ranking-export-bar > div { display: grid; gap: 4px; }
+.ranking-export-bar strong { font-size: 10px; }
+.ranking-export-bar small { color: var(--muted); font-size: 8px; line-height: 1.45; }
+.ranking-export-bar button { min-height: 38px; flex: 0 0 auto; padding: 0 15px; border: 1px solid var(--forest); background: var(--forest); color: var(--lime); cursor: pointer; font-size: 9px; font-weight: 750; }
+
 .ranking-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin-top: 30px; }
 .ranking-tabs button { min-height: 54px; display: flex; justify-content: space-between; align-items: center; padding: 0 15px; border: 1px solid var(--line); background: rgba(255,255,255,.4); cursor: pointer; }
 .ranking-tabs button.active { border-color: var(--forest); background: var(--forest); color: #fff; }
@@ -1269,6 +1275,8 @@ textarea:focus-visible {
   .ranking-summary { justify-items: start; }
   .ranking-controls { grid-template-columns: 1fr; }
   .ranking-method, .ranking-tabs { grid-template-columns: 1fr 1fr; }
+  .ranking-export-bar { align-items: stretch; flex-direction: column; }
+  .ranking-export-bar button { width: 100%; }
   .ranking-table tbody { grid-template-columns: 1fr; }
   .common-stocks-heading, .paper-tracker-heading { align-items: flex-start; flex-direction: column; }
   .common-stocks-grid { grid-template-columns: 1fr; }

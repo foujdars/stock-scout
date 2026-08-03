@@ -332,6 +332,16 @@ function formatPercent(value: number) {
   return `${value >= 0 ? "+" : ""}${value.toLocaleString("en-IN", { maximumFractionDigits: 1 })}%`;
 }
 
+function csvCell(value: unknown) {
+  const text = value == null ? "" : String(value);
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+function localDateStamp() {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+}
+
 export function RankingLab({
   run,
   onInspect,
@@ -463,6 +473,56 @@ export function RankingLab({
     );
   }
 
+  function exportAllRankings() {
+    if (!rankings) return;
+    const headers = [
+      "Horizon", "Rank", "Company", "NSE Code", "BSE Code", "ISIN", "Industry",
+      "Score", "Entry Reference", "Entry Date", "Risk Stop", "Stop %", "Momentum %",
+      "Momentum Relative Score", "Fundamentals", "Quality", "Growth", "Valuation",
+      "Balance Sheet", "Ownership", "ATR Risk %", "Common Horizons", "Screener URL",
+      "Upstox Chart URL",
+    ];
+    const rows = (Object.keys(HORIZONS) as Horizon[]).flatMap((horizon) =>
+      rankings[horizon].map((stock, index) => {
+        const commonHorizons = commonById.get(stock.result.id) ?? [];
+        return [
+          HORIZONS[horizon].label,
+          index + 1,
+          stock.result.name,
+          stock.result.nseCode,
+          stock.result.bseCode,
+          stock.result.isin,
+          stock.result.industry,
+          stock.score.toFixed(2),
+          stock.entry.toFixed(2),
+          stock.asOf.slice(0, 10),
+          stock.stop.toFixed(2),
+          stock.stopPercent.toFixed(2),
+          stock.signals[horizon].momentum.toFixed(2),
+          stock.momentumScore.toFixed(2),
+          stock.fundamentals.total.toFixed(2),
+          stock.fundamentals.quality.toFixed(2),
+          stock.fundamentals.growth.toFixed(2),
+          stock.fundamentals.valuation.toFixed(2),
+          stock.fundamentals.balance.toFixed(2),
+          stock.fundamentals.ownership.toFixed(2),
+          stock.atrPercent.toFixed(2),
+          commonHorizons.map((item) => item.horizon.toUpperCase()).join(" | "),
+          screenerCompanyUrl(stock.result) ?? "",
+          upstoxTvChartUrl(stock.result) ?? "",
+        ];
+      }),
+    );
+    const csv = [headers, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
+    const blob = new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `signalist-top-stocks-all-horizons-${localDateStamp()}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
   if (!run) {
     return <section className="workspace ranking-page"><div className="no-run"><h2>No screening run yet</h2><p>Import a Screener CSV before running rankings.</p></div></section>;
   }
@@ -498,6 +558,13 @@ export function RankingLab({
         <div><b>6M</b><span>50% fundamentals / 40% momentum and trend / 10% risk</span></div>
         <div><b>12M</b><span>60% fundamentals / 30% momentum and trend / 10% risk</span></div>
       </div>
+
+      {rankings && (
+        <div className="ranking-export-bar">
+          <div><strong>All four horizons are ready</strong><small>One CSV includes every ranked stock, its horizon, rank, score, risk data, common horizons, and chart links.</small></div>
+          <button onClick={exportAllRankings}>Export all months CSV</button>
+        </div>
+      )}
 
       {rankings && (
         <section className="common-stocks-panel">
