@@ -77,8 +77,18 @@ public class MainActivity extends Activity {
                 if (fileChooserCallback != null) fileChooserCallback.onReceiveValue(null);
                 fileChooserCallback = callback;
                 try {
-                    Intent chooser = params.createIntent();
+                    Intent chooser = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                     chooser.addCategory(Intent.CATEGORY_OPENABLE);
+                    chooser.setType("*/*");
+                    chooser.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {
+                        "text/csv",
+                        "text/comma-separated-values",
+                        "application/csv",
+                        "application/vnd.ms-excel",
+                        "text/plain",
+                        "application/octet-stream"
+                    });
+                    chooser.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false);
                     startActivityForResult(chooser, FILE_CHOOSER_REQUEST);
                     return true;
                 } catch (ActivityNotFoundException error) {
