@@ -543,8 +543,8 @@ export function RankingLab({
                 const commonHorizons = commonById.get(stock.result.id) ?? [];
                 return (
                   <tr className={commonHorizons.length > 1 ? "common-stock-row" : ""} key={stock.result.id}>
-                    <td className="ranking-position">{String(index + 1).padStart(2, "0")}</td>
-                    <td className="ranking-company">
+                    <td className="ranking-position" data-label="Rank">{String(index + 1).padStart(2, "0")}</td>
+                    <td className="ranking-company" data-label="Company">
                       {screenerUrl ? (
                         <a className="company-name-link" href={screenerUrl} target="_blank" rel="noreferrer">
                           <strong>{stock.result.name}</strong>
@@ -554,14 +554,14 @@ export function RankingLab({
                       {commonHorizons.length > 1 && <span className="common-stock-badge">Common · {commonHorizons.map((item) => item.horizon.toUpperCase()).join(" · ")}</span>}
                       {tvChartUrl && <a className="ranking-tv-link" href={tvChartUrl} target="_blank" rel="noreferrer">TV chart ↗</a>}
                     </td>
-                    <td><strong className="ranking-score">{stock.score.toFixed(1)}</strong><small>/ 100</small></td>
-                    <td><b>{formatPrice(stock.entry)}</b><small>{new Date(stock.asOf).toLocaleDateString("en-IN")}</small></td>
-                    <td><b className="negative">{formatPrice(stock.stop)}</b><small>-{stock.stopPercent.toFixed(1)}% maximum</small></td>
-                    <td><b className={stock.signals[activeHorizon].momentum >= 0 ? "positive" : "negative"}>{formatPercent(stock.signals[activeHorizon].momentum)}</b><small>relative score {stock.momentumScore.toFixed(0)}</small></td>
-                    <td><b>{stock.fundamentals.total.toFixed(1)}</b><small>Q {stock.fundamentals.quality.toFixed(0)} / G {stock.fundamentals.growth.toFixed(0)} / V {stock.fundamentals.valuation.toFixed(0)}</small></td>
-                    <td><b>{stock.atrPercent.toFixed(2)}%</b><small>2.5 ATR fits inside 10%</small></td>
-                    <td><span>{stock.result.industry}</span></td>
-                    <td className="ranking-actions"><button onClick={() => setPaperCandidate({ stockId: stock.result.id, name: stock.result.name, isin: stock.result.isin, nseCode: stock.result.nseCode, bseCode: stock.result.bseCode, industry: stock.result.industry, instrumentKey: instrumentKey(stock.result), horizon: activeHorizon, rankingScore: stock.score, entryPrice: stock.entry, suggestedStop: stock.stop })}>Simulate buy</button><button onClick={() => onInspect(stock.result.id)}>Inspect →</button></td>
+                    <td data-label="Score"><strong className="ranking-score">{stock.score.toFixed(1)}</strong><small>/ 100</small></td>
+                    <td data-label="Entry reference"><b>{formatPrice(stock.entry)}</b><small>{new Date(stock.asOf).toLocaleDateString("en-IN")}</small></td>
+                    <td data-label="Risk stop"><b className="negative">{formatPrice(stock.stop)}</b><small>-{stock.stopPercent.toFixed(1)}% maximum</small></td>
+                    <td data-label={`${HORIZONS[activeHorizon].label} momentum`}><b className={stock.signals[activeHorizon].momentum >= 0 ? "positive" : "negative"}>{formatPercent(stock.signals[activeHorizon].momentum)}</b><small>relative score {stock.momentumScore.toFixed(0)}</small></td>
+                    <td data-label="Fundamentals"><b>{stock.fundamentals.total.toFixed(1)}</b><small>Q {stock.fundamentals.quality.toFixed(0)} / G {stock.fundamentals.growth.toFixed(0)} / V {stock.fundamentals.valuation.toFixed(0)}</small></td>
+                    <td data-label="ATR risk"><b>{stock.atrPercent.toFixed(2)}%</b><small>2.5 ATR fits inside 10%</small></td>
+                    <td data-label="Industry"><span>{stock.result.industry}</span></td>
+                    <td className="ranking-actions" data-label="Actions"><button onClick={() => setPaperCandidate({ stockId: stock.result.id, name: stock.result.name, isin: stock.result.isin, nseCode: stock.result.nseCode, bseCode: stock.result.bseCode, industry: stock.result.industry, instrumentKey: instrumentKey(stock.result), horizon: activeHorizon, rankingScore: stock.score, entryPrice: stock.entry, suggestedStop: stock.stop })}>Simulate buy</button><button onClick={() => onInspect(stock.result.id)}>Inspect →</button></td>
                   </tr>
                 );
               })}
