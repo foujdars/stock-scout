@@ -76,8 +76,8 @@ function escapeCsv(value: string | number | null) {
 function resultLabel(result: ScreeningResult) {
   if (result.decision === "approved") return "Approved";
   if (result.decision === "rejected") return "Declined";
-  if (result.gateStatus === "review") return "Peer review";
-  return "Hard-gate failed";
+  if (result.gateStatus === "review") return "Awaiting your review";
+  return "Failed automatic checks";
 }
 
 export default function Home() {
@@ -400,17 +400,17 @@ export default function Home() {
           <small>INDIA</small>
         </button>
         <nav aria-label="Primary navigation">
-          <button className={view === "import" ? "active" : ""} onClick={() => openView("import")}>Import</button>
-          <button className={view === "review" ? "active" : ""} onClick={() => openView("review")}>
+          <button className={view === "import" ? "active" : ""} onClick={() => openView("import")} title="Import a Screener CSV export">Import</button>
+          <button className={view === "review" ? "active" : ""} onClick={() => openView("review")} title="Companies that passed every check, waiting for your verdict">
             Review {counts.review > 0 && <span>{counts.review}</span>}
           </button>
-          <button className={view === "compare" ? "active" : ""} onClick={() => openView("compare")}>Compare</button>
-          <button className={view === "rankings" ? "active" : ""} onClick={() => openView("rankings")}>Top stocks</button>
-          <button className={view === "rate" ? "active" : ""} onClick={() => openView("rate")}>Rate company</button>
-          <button className={view === "watchlist" ? "active" : ""} onClick={() => openView("watchlist")}>
+          <button className={view === "compare" ? "active" : ""} onClick={() => openView("compare")} title="Compare survivors side by side within each industry">Compare</button>
+          <button className={view === "rankings" ? "active" : ""} onClick={() => openView("rankings")} title="Score-based shortlists for 1M / 3M / 6M / 12M horizons">Top stocks</button>
+          <button className={view === "rate" ? "active" : ""} onClick={() => openView("rate")} title="Rate a single company from pasted data">Rate company</button>
+          <button className={view === "watchlist" ? "active" : ""} onClick={() => openView("watchlist")} title="Companies you explicitly approved">
             Approved {counts.approved > 0 && <span>{counts.approved}</span>}
           </button>
-          <button className={view === "rules" ? "active" : ""} onClick={() => openView("rules")}>Rulebook</button>
+          <button className={view === "rules" ? "active" : ""} onClick={() => openView("rules")} title="Every automatic check, written out in plain language">Rulebook</button>
         </nav>
         <div className="header-meta">
           <i />
@@ -427,21 +427,25 @@ export default function Home() {
       {view === "import" && (
         <section className="import-page">
           <div className="import-intro">
-            <p className="eyebrow">TRANSCRIPT-BASED INDIAN EQUITY RESEARCH</p>
+            <p className="eyebrow">INDIAN EQUITY RESEARCH, AUDITABLE STEP BY STEP</p>
             <h1>From raw CSV<br />to a <em>defensible list.</em></h1>
             <p>
-              Bring your Screener Premium export. Signalist applies the hard gates,
-              separates financial businesses, and leaves judgment where it belongs:
-              inside a documented peer review.
+              Paste your Screener Premium export into Signalist. Every company is run
+              through visible automatic checks first, then sent for your own
+              same-industry comparison — so every decision on your list carries a reason.
             </p>
-            <div className="pipeline" aria-label="Screening pipeline">
-              <div><b>01</b><span>Import</span><small>Screener CSV</small></div>
+            <div className="pipeline" aria-label="How Signalist works in four steps">
+              <div><b>1</b><span>Import</span><small>Paste a Screener CSV export</small></div>
               <i />
-              <div><b>02</b><span>Filter</span><small>Transcript gates</small></div>
+              <div><b>2</b><span>Auto-filter</span><small>Visible checks remove weak companies</small></div>
               <i />
-              <div><b>03</b><span>Review</span><small>Industry peers</small></div>
+              <div><b>3</b><span>Compare peers</span><small>You judge survivors against industry peers</small></div>
               <i />
-              <div><b>04</b><span>Approve</span><small>Your tracked list</small></div>
+              <div><b>4</b><span>Track</span><small>Approved companies join your watchlist</small></div>
+            </div>
+            <div className="pipeline-note">
+              <i aria-hidden="true">!</i>
+              <span>Nothing is a recommendation. Signalist filters and documents; the approve-or-decline decision is always yours.</span>
             </div>
           </div>
 
@@ -467,6 +471,11 @@ export default function Home() {
                 ? "Large files are processed in the background and stored only in this browser on your laptop."
                 : "Your original file and evaluated run are stored privately for future review."}
             </p>
+            <div className="upload-steps" aria-label="Three quick steps before results">
+              <span><b>1</b> Export all columns from Screener.in — a 30-second setup you only do once</span>
+              <span><b>2</b> Drop the downloaded file below; a full-market export takes under a minute</span>
+              <span><b>3</b> Companies that pass every check arrive in Review, waiting for your verdict</span>
+            </div>
             <input
               ref={inputRef}
               type="file"
@@ -489,9 +498,11 @@ export default function Home() {
                   : "Choose CSV file"}
             </button>
             <div className="upload-links">
-              <button onClick={() => setShowColumns(true)}>See required columns</button>
+              <button className="sample-button" disabled={isProcessing} onClick={loadSample}>
+                Run a 5-company sample first — no file needed
+              </button>
               <span>·</span>
-              <button disabled={isProcessing} onClick={loadSample}>Try a 5-company sample</button>
+              <button onClick={() => setShowColumns(true)}>See required columns</button>
             </div>
             {storageMode === "local" && (
               <p className="local-mode-note">
@@ -509,9 +520,9 @@ export default function Home() {
                 <small>{new Date(run.importedAt).toLocaleString("en-IN")}</small>
               </div>
               <div><strong>{run.results.length}</strong><small>Imported</small></div>
-              <div><strong>{counts.review}</strong><small>Awaiting review</small></div>
+              <div><strong>{counts.review}</strong><small>Awaiting your review</small></div>
               <div><strong>{counts.approved}</strong><small>Approved</small></div>
-              <button onClick={() => openView("review")}>Open run →</button>
+              <button onClick={() => openView("review")}>Continue reviewing →</button>
             </div>
           )}
         </section>
@@ -525,7 +536,7 @@ export default function Home() {
               <h1>{view === "review" ? "Every decision has a reason." : "Your tracked Indian equities."}</h1>
               <p>
                 {view === "review"
-                  ? "Hard gates are automatic. Survivors still require same-industry comparison and chart review."
+                  ? "Every company below passed every automatic check. What remains is human judgment: compare it against industry peers, look at its latest quarter and chart, then approve or decline."
                   : "Only companies you explicitly approved appear here. Re-run the screen after every result season."}
               </p>
             </div>
@@ -553,16 +564,9 @@ export default function Home() {
             </div>
           ) : (
             <>
-              <div className={`completeness-filter ${hideFinancial ? "active" : ""}`}>
-                <div>
-                  <strong>Hide financial-sector companies</strong>
-                  <p>
-                    {hideFinancial
-                      ? `${financialCount.toLocaleString("en-IN")} financial companies hidden. Their imported data is preserved.`
-                      : `${financialCount.toLocaleString("en-IN")} financial companies included in the workspace.`}
-                  </p>
-                </div>
-                <label className="toggle-switch">
+              <div className="filter-bar">
+                <strong className="filter-bar-title">Refine this list</strong>
+                <label className="filter-toggle">
                   <input
                     type="checkbox"
                     checked={hideFinancial}
@@ -574,22 +578,12 @@ export default function Home() {
                       setIndustry("All industries");
                       setPage(1);
                     }}
-                    aria-label="Hide financial-sector companies"
+                    aria-label="Hide banks and NBFCs from this view"
                   />
                   <span aria-hidden="true"><i /></span>
+                  <span>{hideFinancial ? `${financialCount.toLocaleString("en-IN")} banks and NBFCs are hidden (their data is preserved)` : `Include ${financialCount.toLocaleString("en-IN")} banks and NBFCs, which use their own checks`}</span>
                 </label>
-              </div>
-
-              <div className={`completeness-filter ${hideIncomplete ? "active" : ""}`}>
-                <div>
-                  <strong>Hide companies with missing information</strong>
-                  <p>
-                    {hideIncomplete
-                      ? `${incompleteCount.toLocaleString("en-IN")} hidden · ${counts.total.toLocaleString("en-IN")} of ${sectorResults.length.toLocaleString("en-IN")} eligible companies visible. Returns are ignored.`
-                      : `${incompleteCount.toLocaleString("en-IN")} companies contain at least one blank required value. Missing 1Y/3Y/5Y returns are ignored.`}
-                  </p>
-                </div>
-                <label className="toggle-switch">
+                <label className="filter-toggle">
                   <input
                     type="checkbox"
                     checked={hideIncomplete}
@@ -600,31 +594,32 @@ export default function Home() {
                       setIndustry("All industries");
                       setPage(1);
                     }}
-                    aria-label="Hide companies with missing information"
+                    aria-label="Hide companies missing required data"
                   />
                   <span aria-hidden="true"><i /></span>
+                  <span>{hideIncomplete ? `${incompleteCount.toLocaleString("en-IN")} companies with blank values are hidden — returns are ignored anyway` : `${incompleteCount.toLocaleString("en-IN")} companies have at least one blank value; blank 1Y/3Y/5Y returns are ignored`}</span>
                 </label>
               </div>
 
               <div className="stat-strip">
-                <div><span>{hideIncomplete || hideFinancial ? "Visible" : "Imported"}</span><strong>{counts.total}</strong></div>
-                <div><span>Peer review</span><strong>{counts.review}</strong></div>
-                <div><span>Hard-gate failed</span><strong>{counts.hardRejected}</strong></div>
-                <div><span>Financial stream</span><strong>{counts.financial}</strong></div>
-                <div className="accent"><span>Approved</span><strong>{counts.approved}</strong></div>
+                <div><span>{hideIncomplete || hideFinancial ? "Visible" : "Imported"}</span><strong>{counts.total}</strong><small>companies</small></div>
+                <div><span>Need your review</span><strong>{counts.review}</strong><small>passed checks, awaiting your verdict</small></div>
+                <div><span>Failed checks</span><strong>{counts.hardRejected}</strong><small>removed by automatic rules</small></div>
+                <div><span>Banks &amp; NBFCs</span><strong>{counts.financial}</strong><small>use their own rules</small></div>
+                <div className="accent"><span>Approved</span><strong>{counts.approved}</strong><small>on your watchlist</small></div>
               </div>
 
               {view === "review" && (
                 <div className={`company-type-overview ${hideFinancial ? "without-financial" : ""}`} aria-label="Filter companies by type">
                   <button className={companyTypeFilter === "all" ? "active" : ""} onClick={() => { setCompanyTypeFilter("all"); setPage(1); }}>
-                    <span>ALL SCREENED</span><strong>{counts.total}</strong><small>{counts.review} awaiting peer review</small><b>View all →</b>
+                    <span>ALL COMPANIES</span><strong>{counts.total}</strong><small>{counts.review} of them passed every check and are waiting for your review</small><b>View all →</b>
                   </button>
                   <button className={companyTypeFilter === "non-financial" ? "active" : ""} onClick={() => { setCompanyTypeFilter("non-financial"); setPage(1); }}>
-                    <span>STREAM 01</span><strong>{counts.nonFinancial}</strong><small>{counts.nonFinancialReview} non-financial companies awaiting review</small><b>Open non-financial →</b>
+                    <span>FACTORIES, TECH &amp; SERVICES</span><strong>{counts.nonFinancial}</strong><small>{counts.nonFinancialReview} passed every check and await your review</small><b>Open non-financial →</b>
                   </button>
                   {!hideFinancial && (
                   <button className={companyTypeFilter === "financial" ? "active" : ""} onClick={() => { setCompanyTypeFilter("financial"); setPage(1); }}>
-                    <span>STREAM 02</span><strong>{counts.financial}</strong><small>{counts.financialReview} financial companies awaiting review</small><b>Open financial →</b>
+                    <span>BANKS &amp; NBFCs</span><strong>{counts.financial}</strong><small>{counts.financialReview} banks, NBFCs and financiers awaiting your review</small><b>Open financial →</b>
                   </button>
                   )}
                 </div>
@@ -645,8 +640,8 @@ export default function Home() {
               <div className="table-tools">
                 {view === "review" && (
                   <div className="result-tabs">
-                    <button className={resultFilter === "review" ? "selected" : ""} onClick={() => { setResultFilter("review"); setPage(1); }}>Peer review</button>
-                    <button className={resultFilter === "rejected" ? "selected" : ""} onClick={() => { setResultFilter("rejected"); setPage(1); }}>Rejected</button>
+                    <button className={resultFilter === "review" ? "selected" : ""} onClick={() => { setResultFilter("review"); setPage(1); }}>Need your review</button>
+                    <button className={resultFilter === "rejected" ? "selected" : ""} onClick={() => { setResultFilter("rejected"); setPage(1); }}>Removed by rules</button>
                     <button className={resultFilter === "all" ? "selected" : ""} onClick={() => { setResultFilter("all"); setPage(1); }}>All rows</button>
                   </div>
                 )}
@@ -664,7 +659,7 @@ export default function Home() {
 
               <div className="result-table">
                 <div className="result-head">
-                  <span>Company</span><span>Stream</span><span>ROE / ROCE</span><span>Growth 3Y</span><span>Outcome</span><span />
+                  <span>Company</span><span>Group</span><span>ROE / ROCE</span><span>Profit &amp; sales growth 3Y</span><span>Outcome</span><span />
                 </div>
                 {pagedResults.map((result) => (
                   <article className={`result-row ${!hideIncomplete && !hasCompleteCompanyData(result) ? "incomplete-data" : ""}`} key={result.id}>
@@ -680,18 +675,18 @@ export default function Home() {
                       </div>
                     </div>
                     <span className="stream">{result.isFinancial ? "Financial" : "Non-financial"}</span>
-                    <span className="metric-pair"><b>{formatMetric(result.metrics.roe)}</b><small>{formatMetric(result.metrics.roce)}</small></span>
-                    <span className="metric-pair"><b>{formatMetric(result.metrics.profit3)}</b><small>{formatMetric(result.metrics.sales3)}</small></span>
+                    <span className="metric-pair"><b title="Return on equity">{formatMetric(result.metrics.roe)}</b><small title="Return on capital employed">{formatMetric(result.metrics.roce)}</small></span>
+                    <span className="metric-pair"><b title="Profit growth 3 years">{formatMetric(result.metrics.profit3)}</b><small title="Sales growth 3 years">{formatMetric(result.metrics.sales3)}</small></span>
                     <span className={`outcome ${result.gateStatus} ${result.decision}`}>
                       <i /> {resultLabel(result)}
                     </span>
-                    <button className="inspect-button" onClick={() => setSelectedId(result.id)} aria-label={`Inspect ${result.name}`}>→</button>
+                    <button className="inspect-button" onClick={() => setSelectedId(result.id)} aria-label={`Inspect ${result.name}`} title={`Open the rule-by-rule review of ${result.name}`}>Inspect</button>
                   </article>
                 ))}
                 {!visibleResults.length && (
                   <div className="empty-results">
                     <strong>{view === "watchlist" ? "No companies approved yet" : "No companies match this view"}</strong>
-                    <p>{view === "watchlist" ? "Approve companies from the peer-review queue after completing your manual checks." : "Try another industry or search term."}</p>
+                    <p>{view === "watchlist" ? "Companies you approve in Review appear here. Open a company, compare its peers, and record why you trust it." : "Try another industry, search term, or tab above."}</p>
                   </div>
                 )}
               </div>
@@ -747,15 +742,17 @@ export default function Home() {
             <p className="eyebrow">THE TRANSCRIPT RULEBOOK</p>
             <h1>No mystery score.<br /><em>Just visible gates.</em></h1>
             <p>
-              The model is deliberately two-stage: automatic exclusion first,
-              human peer comparison second. Every threshold remains visible.
+              Signalist works in two stages. First, a fixed checklist removes companies
+              that fail clear numerical rules — you can see every rule below. Second,
+              the companies that survive are compared against their industry peers by
+              a human: you. Nothing passes automatically into your watchlist.
             </p>
           </div>
 
           <div className="rule-grid">
             <article className="rule-card primary-rule">
-              <span>STREAM 01</span>
-              <h2>Non-financial companies</h2>
+              <span>STAGE 02 · REGULAR COMPANIES</span>
+              <h2>Factories, tech &amp; services</h2>
               <code>
                 Pledged percentage = 0{"\n"}
                 AND Return on equity &gt; 8{"\n"}
@@ -777,8 +774,8 @@ export default function Home() {
             </article>
 
             <article className="rule-card">
-              <span>STREAM 02</span>
-              <h2>Banks, NBFCs & financials</h2>
+              <span>STAGE 02 · FINANCIAL COMPANIES</span>
+              <h2>Banks, NBFCs &amp; financiers</h2>
               <ul>
                 <li>ROCE at least 8%</li>
                 <li>Current, 3Y and 5Y average ROE at least 12%</li>
@@ -791,8 +788,8 @@ export default function Home() {
             </article>
 
             <article className="rule-card">
-              <span>STAGE 03</span>
-              <h2>Peer review</h2>
+              <span>STAGE 03 · HUMAN STAGE</span>
+              <h2>Your review</h2>
               <ul>
                 <li>Compare PEG, current ratio and quick ratio within industry</li>
                 <li>Inspect latest quarter and trailing-12-month direction</li>
@@ -800,7 +797,7 @@ export default function Home() {
                 <li>Use 3Y/5Y behaviour for longer-term suitability</li>
                 <li>Document why a survivor is approved or declined</li>
               </ul>
-              <p>Passing hard gates makes a company reviewable—not investable.</p>
+              <p>Passing automatic checks makes a company reviewable — never automatically investable. Your judgment is the final gate, and every decision you record stays in the audit export.</p>
             </article>
           </div>
         </section>
@@ -811,7 +808,7 @@ export default function Home() {
           <aside className="detail-drawer" role="dialog" aria-modal="true" aria-labelledby="company-title" onMouseDown={(event) => event.stopPropagation()}>
             <div className="drawer-top">
               <div>
-                <p className="eyebrow">{selected.isFinancial ? "FINANCIAL STREAM" : "NON-FINANCIAL STREAM"}</p>
+                <p className="eyebrow">{selected.isFinancial ? "BANK / NBFC — OWN RULE SET" : "REGULAR COMPANY"}</p>
                 <h2 id="company-title">
                   {selectedScreenerUrl ? (
                     <a className="company-name-link" href={selectedScreenerUrl} target="_blank" rel="noreferrer">
@@ -826,8 +823,20 @@ export default function Home() {
 
             <div className={`decision-banner ${selected.gateStatus} ${selected.decision}`}>
               <i />
-              <div><strong>{resultLabel(selected)}</strong><span>{selected.failures.length ? `${selected.failures.length} hard gates failed` : "Automatic gates passed; peer review remains"}</span></div>
+              <div><strong>{resultLabel(selected)}</strong><span>{selected.failures.length ? `Failed ${selected.failures.length === 1 ? "one automatic check" : `${selected.failures.length} automatic checks`} — see the audit below` : "Every automatic check passed; only your judgment remains"}</span></div>
             </div>
+
+            {selected.gateStatus === "review" && selected.decision === "pending" && (
+              <div className="reviewer-task">
+                <strong>Your job as reviewer</strong>
+                <ol>
+                  <li>Compare this company with its industry peers — use the <b>Compare</b> tab</li>
+                  <li>Check its latest quarter and 1Y/3Y/5Y chart behaviour</li>
+                  <li>Note anything that worries you in the box below</li>
+                  <li>Approve to add it to your watchlist, or decline</li>
+                </ol>
+              </div>
+            )}
 
             <section className="check-section">
               <div className="drawer-section-title"><h3>Rule audit</h3><span>{selected.checks.filter((check) => check.pass).length}/{selected.checks.length} passed</span></div>
@@ -898,12 +907,14 @@ function ReviewDecision({
 
   return (
     <section className="decision-section">
-      <label htmlFor="review-notes">Peer-review notes</label>
+      <label htmlFor="review-notes">
+        {result.decision === "pending" ? "Record your reasoning, then decide" : "Notes (editable)"}
+      </label>
       <textarea
         id="review-notes"
         value={notes}
         onChange={(event) => setNotes(event.target.value)}
-        placeholder="Compare direct peers, latest quarter, ownership and chart behaviour. Record why you trust or reject this company."
+        placeholder="How does it compare to direct peers? Any quarter or chart behaviour that worries you? Write the reason you would trust — or reject — this company."
       />
       <div>
         <button className="decline-button" onClick={() => onSave("rejected", notes)}>Decline</button>
@@ -911,7 +922,7 @@ function ReviewDecision({
       </div>
       {result.decision !== "pending" && (
         <button className="reset-decision-button" onClick={() => onSave("pending", notes)}>
-          Return to peer review
+          Undo my decision — send back to review
         </button>
       )}
     </section>

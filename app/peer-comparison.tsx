@@ -343,22 +343,22 @@ export function PeerComparison({
         <div>
           <p className="eyebrow">SAME-INDUSTRY PEER DESK</p>
           <h1>Compare like with like.</h1>
-          <p>Every hard-gate survivor is grouped with its direct industry peers. Ratios are comparable only inside each section.</p>
+          <p>Every company that passed the automatic checks is grouped with its direct industry peers. The ratios below only make sense inside each industry — that is exactly what a fair comparison looks like.</p>
         </div>
         <div className="compare-count"><strong>{peerResults.length}</strong><span>reviewable companies</span><small>{groups.length} industries</small></div>
       </div>
 
       <section className="compare-category-step">
-        <div><p className="eyebrow">STEP 01 · CHOOSE COMPANY TYPE</p><h2>Start with the correct stream.</h2><p>Financial companies and non-financial companies use different hard gates and must not be compared together.</p></div>
+        <div><p className="eyebrow">STEP 01 · CHOOSE COMPANY TYPE</p><h2>Start with the correct group.</h2><p>Banks and NBFCs run on a different rule set than factories, tech and services — never judge them by the same numbers, so pick one group first.</p></div>
         <div className="company-type-overview compare-type-overview" aria-label="Choose comparison company type">
           <button className={peerTypeFilter === "all" ? "active" : ""} onClick={() => selectPeerType("all")}>
-            <span>ALL SURVIVORS</span><strong>{typeCounts.all}</strong><small>Both screening streams</small><b>Show all industries →</b>
+            <span>ALL SURVIVORS</span><strong>{typeCounts.all}</strong><small>Both groups, kept visually separate in the tables below</small><b>Show all industries →</b>
           </button>
           <button className={peerTypeFilter === "non-financial" ? "active" : ""} onClick={() => selectPeerType("non-financial")}>
-            <span>STREAM 01</span><strong>{typeCounts.nonFinancial}</strong><small>Non-financial companies</small><b>Choose non-financial →</b>
+            <span>FACTORIES, TECH &amp; SERVICES</span><strong>{typeCounts.nonFinancial}</strong><small>Non-financial companies</small><b>Choose non-financial →</b>
           </button>
           <button className={peerTypeFilter === "financial" ? "active" : ""} onClick={() => selectPeerType("financial")}>
-            <span>STREAM 02</span><strong>{typeCounts.financial}</strong><small>Banks, NBFCs and financials</small><b>Choose financial →</b>
+            <span>BANKS &amp; NBFCs</span><strong>{typeCounts.financial}</strong><small>Banks, NBFCs and financiers</small><b>Choose financial →</b>
           </button>
         </div>
       </section>
@@ -382,9 +382,9 @@ export function PeerComparison({
 
       <div className="upstox-connect">
         <div>
-          <p className="eyebrow">UPSTOX CANDLE ACCESS</p>
+          <p className="eyebrow">OPTIONAL · LIVE PRICE CHARTS</p>
           <h2>Paste today’s access token</h2>
-          <p>The token is saved only in this browser on this laptop. It is never included in your CSV or screening decisions.</p>
+          <p>The charts below use live prices from Upstox. To see them, log in at <b>upstox.com</b>, open your profile → <b>APIs</b>, copy the daily access token, and paste it here. Charts are optional — everything else works without it. The token is saved only in this browser and never included in your CSV or screening decisions.</p>
         </div>
         <div className="token-field">
           <label>

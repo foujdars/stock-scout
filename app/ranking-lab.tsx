@@ -533,7 +533,7 @@ export function RankingLab({
         <div>
           <p className="eyebrow">NON-FINANCIAL RANKING LAB</p>
           <h1>Four horizons. One visible method.</h1>
-          <p>Fundamentals choose the candidate pool. Upstox momentum and trend adapt the order for each horizon. A volatility-adjusted stop is always capped at 10% below the latest close.</p>
+          <p>The automatic rules first pick a candidate pool, then each horizon scores those candidates with a visible mix of fundamentals and recent price behaviour — short horizons lean on momentum, long horizons lean on fundamentals. Every shortlist comes with a stop-loss capped at 10% below the latest close.</p>
         </div>
         <div className="ranking-summary"><strong>{candidates.length}</strong><span>diversified candidates</span><small>Top {RESULT_LIMIT} per horizon</small></div>
       </div>
@@ -542,7 +542,7 @@ export function RankingLab({
         <label>
           <span>Upstox access token</span>
           <input type="password" value={accessToken} onChange={(event) => saveToken(event.target.value)} placeholder="Paste token once" autoComplete="off" />
-          <small>Saved only in this browser and shared with the chart desk.</small>
+          <small>From upstox.com → profile → APIs. Saved only in this browser and shared with the chart desk. Needed so recent prices can influence the order.</small>
         </label>
         <button onClick={() => void runRanking()} disabled={state === "loading"}>
           {state === "loading" ? `Analysing ${progress.loaded}/${progress.total}` : rankings ? "Refresh rankings" : "Generate top stocks"}
@@ -552,10 +552,10 @@ export function RankingLab({
       {message && <div className={`ranking-message ${state}`}>{message}</div>}
 
       <div className="ranking-method">
-        <div><b>1M</b><span>25% fundamentals / 65% momentum and trend / 10% risk</span></div>
-        <div><b>3M</b><span>35% fundamentals / 55% momentum and trend / 10% risk</span></div>
-        <div><b>6M</b><span>50% fundamentals / 40% momentum and trend / 10% risk</span></div>
-        <div><b>12M</b><span>60% fundamentals / 30% momentum and trend / 10% risk</span></div>
+        <div><b>1M</b><span>One-month: mostly recent price momentum (25% fundamentals, 65% momentum, 10% risk)</span></div>
+        <div><b>3M</b><span>Three-month: momentum-led (35% fundamentals, 55% momentum, 10% risk)</span></div>
+        <div><b>6M</b><span>Six-month: balanced (50% fundamentals, 40% momentum, 10% risk)</span></div>
+        <div><b>12M</b><span>Twelve-month: mostly fundamentals (60% fundamentals, 30% momentum, 10% risk)</span></div>
       </div>
 
       {rankings && (
@@ -636,7 +636,7 @@ export function RankingLab({
           {!activeRanking.length && <div className="empty-results"><strong>No stocks meet this horizon yet</strong><p>Some companies may lack sufficient price history or fail the 10% volatility-adjusted risk ceiling.</p></div>}
         </div>
       ) : (
-        <div className="ranking-empty"><strong>Rankings have not been generated</strong><p>Enter the saved Upstox token and run the analysis. No stock is recommended from CSV fundamentals alone.</p></div>
+        <div className="ranking-empty"><strong>Rankings have not been generated</strong><p>Paste the Upstox token above and press <b>Generate top stocks</b>. Fundamentals alone are never enough to order a list — recent price behaviour is required too.</p></div>
       )}
 
       <PaperTradingTracker

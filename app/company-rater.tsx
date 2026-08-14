@@ -221,7 +221,7 @@ export function CompanyRater() {
         <div>
           <p className="eyebrow">ONE-COMPANY FUNDAMENTAL AUDIT</p>
           <h1>Paste facts.<br /><em>Get a visible rating.</em></h1>
-          <p>The hard-gate verdict remains absolute. The score explains relative strength; it never overrides a failed gate.</p>
+          <p>This is for a single company you already have data for. The automatic checks remain absolute — if a company fails a gate, no score can redeem it. The 0–10 score only explains how strong a passing company is relative to others.</p>
         </div>
         <div className="rater-formula">
           <span>Rating formula</span>
@@ -258,7 +258,7 @@ export function CompanyRater() {
             <div className="rating-placeholder">
               <span>0–10</span>
               <h2>Your rating will appear here</h2>
-              <p>Use one flat JSON object with the exact field names. Missing values are penalised and never silently passed.</p>
+              <p>Paste the JSON your AI produces (instructions below), using the exact field names. A missing value is treated as a failed check — nothing passes silently.</p>
             </div>
           ) : (
             <>
